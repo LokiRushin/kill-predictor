@@ -1,0 +1,560 @@
+session
+sxp skill=Defence delta=42 t=9
+sxp skill=Magic delta=56 t=9
+drop delta=56 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=3 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=9
+xp npc=103848898 delta=56 idx=27026 mod=1025 dmg=41..41 predict=true multi=false max=105 start=105 table=1025 t=9
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=false
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=9
+splat npc=103848898 amount=41 idx=27026 type=16 mine=true hpNow=64 expect=41x ratio=-1 scale=-1 t=13
+check npc=103848898 match=true matches=1 misses=0 damage=41
+bar npc=103848898 idx=27026 ratio=18 scale=30 hp=64 t=13
+spawn idx=28109 id=9188 t=14
+sxp skill=Defence delta=40 t=14
+sxp skill=Magic delta=54 t=14
+drop delta=54 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=14
+xp npc=103848898 delta=54 idx=27026 mod=1025 dmg=39..40 predict=true multi=false max=105 start=65 table=1025 t=14
+splat npc=103848898 amount=39 idx=27026 type=16 mine=true hpNow=25 expect=39? ratio=18 scale=30 t=17
+bar npc=103848898 idx=27026 ratio=7 scale=30 hp=25 t=17
+sxp skill=Defence delta=26 t=19
+sxp skill=Magic delta=34 t=19
+drop delta=34 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=19
+xp npc=103848898 delta=34 idx=27026 mod=1025 dmg=25..25 predict=true multi=false max=105 start=25 table=1025 t=19
+splat npc=103848898 amount=25 idx=27026 type=16 mine=true hpNow=0 expect=25x ratio=7 scale=30 t=22
+check npc=103848898 match=true matches=2 misses=0 damage=66
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=22
+dead npc=103848898 idx=27026 t=22
+hpkill npc=103848898 raw=9183 idx=27026 regained=0 window=8 quiet=8 high=0 period>=0 t=22
+gone npc=103848898 idx=27026 t=25
+spawn idx=27026 id=9183 t=54
+sxp skill=Defence delta=9 t=56
+sxp skill=Magic delta=12 t=56
+drop delta=12 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=56
+xp npc=103848898 delta=12 idx=27026 mod=1025 dmg=9..9 predict=true multi=false max=105 start=105 table=1025 t=56
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=false
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=56
+splat npc=103848898 amount=9 idx=27026 type=16 mine=true hpNow=96 expect=9x ratio=-1 scale=-1 t=60
+check npc=103848898 match=true matches=3 misses=0 damage=75
+bar npc=103848898 idx=27026 ratio=27 scale=30 hp=96 t=60
+sxp skill=Defence delta=57 t=61
+sxp skill=Magic delta=76 t=61
+drop delta=76 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=61
+xp npc=103848898 delta=76 idx=27026 mod=1025 dmg=56..56 predict=true multi=false max=105 start=97 table=1025 t=61
+splat npc=103848898 amount=56 idx=27026 type=16 mine=true hpNow=40 expect=56x ratio=27 scale=30 t=64
+check npc=103848898 match=true matches=4 misses=0 damage=131
+bar npc=103848898 idx=27026 ratio=12 scale=30 hp=40 t=64
+sxp skill=Defence delta=1 t=66
+sxp skill=Magic delta=2 t=66
+drop delta=2 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=66
+xp npc=103848898 delta=2 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=43 table=1025 t=66
+splat npc=103848898 amount=1 idx=27026 type=16 mine=true hpNow=39 expect=1x ratio=12 scale=30 t=69
+check npc=103848898 match=true matches=5 misses=0 damage=132
+regen npc=103848898 raw=9183 idx=27026 seen=1 hp0=39 barLow=40 next=-2147483648 t=70
+sxp skill=Defence delta=41 t=71
+sxp skill=Magic delta=54 t=71
+drop delta=54 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=71
+xp npc=103848898 delta=54 idx=27026 mod=1025 dmg=40..40 predict=true multi=false max=105 start=43 table=1025 t=71
+splat npc=103848898 amount=40 idx=27026 type=16 mine=true hpNow=0 expect=40x ratio=12 scale=30 t=74
+check npc=103848898 match=true matches=6 misses=0 damage=172
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=74
+dead npc=103848898 idx=27026 t=74
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=13 quiet=8 high=2 period>=7 t=74
+gone npc=103848898 idx=27026 t=77
+spawn idx=27026 id=9183 t=106
+sxp skill=Defence delta=41 t=108
+sxp skill=Magic delta=55 t=108
+drop delta=55 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=108
+xp npc=103848898 delta=55 idx=27026 mod=1025 dmg=40..40 predict=true multi=false max=105 start=105 table=1025 t=108
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=108
+splat npc=103848898 amount=40 idx=27026 type=16 mine=true hpNow=65 expect=40x ratio=-1 scale=-1 t=112
+check npc=103848898 match=true matches=7 misses=0 damage=212
+bar npc=103848898 idx=27026 ratio=18 scale=30 hp=65 t=112
+sxp skill=Defence delta=11 t=113
+sxp skill=Magic delta=15 t=113
+drop delta=15 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=113
+xp npc=103848898 delta=15 idx=27026 mod=1025 dmg=11..11 predict=true multi=false max=105 start=65 table=1025 t=113
+splat npc=103848898 amount=11 idx=27026 type=16 mine=true hpNow=54 expect=11x ratio=18 scale=30 t=116
+check npc=103848898 match=true matches=8 misses=0 damage=223
+bar npc=103848898 idx=27026 ratio=15 scale=30 hp=54 t=116
+sxp skill=Defence delta=22 t=118
+sxp skill=Magic delta=29 t=118
+drop delta=29 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=118
+xp npc=103848898 delta=29 idx=27026 mod=1025 dmg=21..21 predict=true multi=false max=105 start=54 table=1025 t=118
+splat npc=103848898 amount=21 idx=27026 type=16 mine=true hpNow=33 expect=21x ratio=15 scale=30 t=121
+check npc=103848898 match=true matches=9 misses=0 damage=244
+bar npc=103848898 idx=27026 ratio=10 scale=30 hp=33 t=121
+spawn idx=28109 id=9188 t=123
+sxp skill=Defence delta=6 t=123
+sxp skill=Magic delta=8 t=123
+drop delta=8 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=123
+xp npc=103848898 delta=8 idx=27026 mod=1025 dmg=6..6 predict=true multi=false max=105 start=36 table=1025 t=123
+splat npc=103848898 amount=6 idx=27026 type=16 mine=true hpNow=27 expect=6x ratio=10 scale=30 t=126
+check npc=103848898 match=true matches=10 misses=0 damage=250
+bar npc=103848898 idx=27026 ratio=8 scale=30 hp=27 t=126
+sxp skill=Defence delta=1 t=128
+sxp skill=Magic delta=1 t=128
+drop delta=1 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=128
+xp npc=103848898 delta=1 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=28 table=1025 t=128
+splat npc=103848898 amount=1 idx=27026 type=16 mine=true hpNow=26 expect=1x ratio=8 scale=30 t=131
+check npc=103848898 match=true matches=11 misses=0 damage=251
+sxp skill=Defence delta=28 t=133
+sxp skill=Magic delta=37 t=133
+drop delta=37 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=133
+xp npc=103848898 delta=37 idx=27026 mod=1025 dmg=27..27 predict=true multi=false max=105 start=28 table=1025 t=133
+splat npc=103848898 amount=27 idx=27026 type=16 mine=true hpNow=-1 expect=27x ratio=8 scale=30 t=136
+check npc=103848898 match=true matches=12 misses=0 damage=278
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=-1 t=136
+dead npc=103848898 idx=27026 t=136
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=23 quiet=8 high=3 period>=9 t=136
+gone npc=103848898 idx=27026 t=139
+spawn idx=27026 id=9183 t=168
+spawn idx=28109 id=9188 t=170
+sxp skill=Defence delta=57 t=170
+sxp skill=Magic delta=77 t=170
+drop delta=77 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=170
+xp npc=103848898 delta=77 idx=27026 mod=1025 dmg=56..56 predict=true multi=false max=105 start=105 table=1025 t=170
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=170
+splat npc=103848898 amount=56 idx=27026 type=16 mine=true hpNow=49 expect=56x ratio=-1 scale=-1 t=174
+check npc=103848898 match=true matches=13 misses=0 damage=334
+bar npc=103848898 idx=27026 ratio=14 scale=30 hp=49 t=174
+sxp skill=Defence delta=4 t=175
+sxp skill=Magic delta=5 t=175
+drop delta=5 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=175
+xp npc=103848898 delta=5 idx=27026 mod=1025 dmg=4..4 predict=true multi=false max=105 start=50 table=1025 t=175
+splat npc=103848898 amount=4 idx=27026 type=16 mine=true hpNow=45 expect=4x ratio=14 scale=30 t=178
+check npc=103848898 match=true matches=14 misses=0 damage=338
+bar npc=103848898 idx=27026 ratio=13 scale=30 hp=45 t=178
+sxp skill=Defence delta=29 t=180
+sxp skill=Magic delta=38 t=180
+drop delta=38 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=180
+xp npc=103848898 delta=38 idx=27026 mod=1025 dmg=28..28 predict=true multi=false max=105 start=47 table=1025 t=180
+splat npc=103848898 amount=28 idx=27026 type=16 mine=true hpNow=17 expect=28x ratio=13 scale=30 t=183
+check npc=103848898 match=true matches=15 misses=0 damage=366
+bar npc=103848898 idx=27026 ratio=5 scale=30 hp=17 t=183
+sxp skill=Defence delta=6 t=185
+sxp skill=Magic delta=8 t=185
+drop delta=8 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=185
+xp npc=103848898 delta=8 idx=27026 mod=1025 dmg=6..6 predict=true multi=false max=105 start=18 table=1025 t=185
+splat npc=103848898 amount=6 idx=27026 type=16 mine=true hpNow=11 expect=6x ratio=5 scale=30 t=188
+check npc=103848898 match=true matches=16 misses=0 damage=372
+bar npc=103848898 idx=27026 ratio=4 scale=30 hp=11 t=188
+sxp skill=Defence delta=10 t=190
+sxp skill=Magic delta=14 t=190
+drop delta=14 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=190
+xp npc=103848898 delta=14 idx=27026 mod=1025 dmg=10..10 predict=true multi=false max=105 start=14 table=1025 t=190
+splat npc=103848898 amount=10 idx=27026 type=16 mine=true hpNow=1 expect=10x ratio=4 scale=30 t=193
+check npc=103848898 match=true matches=17 misses=0 damage=382
+bar npc=103848898 idx=27026 ratio=1 scale=30 hp=1 t=193
+sxp skill=Defence delta=1 t=195
+sxp skill=Magic delta=1 t=195
+drop delta=1 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=195
+xp npc=103848898 delta=1 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=3 table=1025 t=195
+splat npc=103848898 amount=1 idx=27026 type=16 mine=true hpNow=0 expect=1x ratio=1 scale=30 t=198
+check npc=103848898 match=true matches=18 misses=0 damage=383
+regen npc=103848898 raw=9183 idx=27026 seen=1 hp0=0 barLow=1 next=184 t=199
+sxp skill=Defence delta=1 t=200
+sxp skill=Magic delta=2 t=200
+drop delta=2 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=200
+xp npc=103848898 delta=2 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=3 table=1025 t=200
+splat npc=103848898 amount=2 idx=27026 type=16 mine=true hpNow=-1 expect=1x ratio=1 scale=30 t=203
+wait npc=103848898 idx=27026 read=1 splat=2 t=203
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=-1 t=203
+dead npc=103848898 idx=27026 t=203
+hpkill npc=103848898 raw=9183 idx=27026 regained=2 window=28 quiet=8 high=5 period>=10 t=203
+neutral npc=103848898 idx=27026 read=1 got=2 why=kill+1 t=203
+gone npc=103848898 idx=27026 t=206
+spawn idx=27026 id=9183 t=235
+sxp skill=Defence delta=44 t=237
+sxp skill=Magic delta=58 t=237
+drop delta=58 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=237
+xp npc=103848898 delta=58 idx=27026 mod=1025 dmg=43..43 predict=true multi=false max=105 start=105 table=1025 t=237
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=237
+splat npc=103848898 amount=43 idx=27026 type=16 mine=true hpNow=62 expect=43x ratio=-1 scale=-1 t=240
+check npc=103848898 match=true matches=19 misses=0 damage=426
+bar npc=103848898 idx=27026 ratio=18 scale=30 hp=62 t=240
+sxp skill=Defence delta=25 t=242
+sxp skill=Magic delta=33 t=242
+drop delta=33 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=242
+xp npc=103848898 delta=33 idx=27026 mod=1025 dmg=24..24 predict=true multi=false max=105 start=65 table=1025 t=242
+splat npc=103848898 amount=24 idx=27026 type=16 mine=true hpNow=38 expect=24x ratio=18 scale=30 t=245
+check npc=103848898 match=true matches=20 misses=0 damage=450
+bar npc=103848898 idx=27026 ratio=11 scale=30 hp=38 t=245
+sxp skill=Defence delta=39 t=247
+sxp skill=Magic delta=52 t=247
+drop delta=52 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=247
+xp npc=103848898 delta=52 idx=27026 mod=1025 dmg=38..38 predict=true multi=false max=105 start=39 table=1025 t=247
+splat npc=103848898 amount=38 idx=27026 type=16 mine=true hpNow=0 expect=38x ratio=11 scale=30 t=250
+check npc=103848898 match=true matches=21 misses=0 damage=488
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=250
+dead npc=103848898 idx=27026 t=250
+hpkill npc=103848898 raw=9183 idx=27026 regained=0 window=9 quiet=17 high=5 period>=10 t=250
+gone npc=103848898 idx=27026 t=253
+spawn idx=28109 id=9188 t=257
+spawn idx=27026 id=9183 t=282
+sxp skill=Defence delta=9 t=305
+sxp skill=Magic delta=12 t=305
+drop delta=12 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=4 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=305
+xp npc=103848898 delta=12 idx=27026 mod=1025 dmg=9..9 predict=true multi=false max=105 start=105 table=1025 t=305
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=305
+splat npc=103848898 amount=9 idx=27026 type=16 mine=true hpNow=96 expect=9x ratio=-1 scale=-1 t=309
+check npc=103848898 match=true matches=22 misses=0 damage=497
+bar npc=103848898 idx=27026 ratio=27 scale=30 hp=96 t=309
+sxp skill=Defence delta=1 t=310
+sxp skill=Magic delta=2 t=310
+drop delta=2 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=310
+xp npc=103848898 delta=2 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=97 table=1025 t=310
+splat npc=103848898 amount=1 idx=27026 type=16 mine=true hpNow=95 expect=1x ratio=27 scale=30 t=314
+check npc=103848898 match=true matches=23 misses=0 damage=498
+sxp skill=Defence delta=53 t=320
+sxp skill=Magic delta=71 t=320
+drop delta=71 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=320
+xp npc=103848898 delta=71 idx=27026 mod=1025 dmg=52..52 predict=true multi=false max=105 start=97 table=1025 t=320
+splat npc=103848898 amount=52 idx=27026 type=16 mine=true hpNow=43 expect=52x ratio=27 scale=30 t=323
+check npc=103848898 match=true matches=24 misses=0 damage=550
+bar npc=103848898 idx=27026 ratio=13 scale=30 hp=43 t=323
+regen npc=103848898 raw=9183 idx=27026 seen=1 hp0=43 barLow=44 next=320 t=324
+sxp skill=Defence delta=14 t=325
+sxp skill=Magic delta=19 t=325
+drop delta=19 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=325
+xp npc=103848898 delta=19 idx=27026 mod=1025 dmg=14..14 predict=true multi=false max=105 start=47 table=1025 t=325
+splat npc=103848898 amount=14 idx=27026 type=16 mine=true hpNow=30 expect=14x ratio=13 scale=30 t=328
+check npc=103848898 match=true matches=25 misses=0 damage=564
+bar npc=103848898 idx=27026 ratio=9 scale=30 hp=30 t=328
+sxp skill=Defence delta=16 t=330
+sxp skill=Magic delta=20 t=330
+drop delta=20 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=330
+xp npc=103848898 delta=20 idx=27026 mod=1025 dmg=15..15 predict=true multi=false max=105 start=32 table=1025 t=330
+splat npc=103848898 amount=15 idx=27026 type=16 mine=true hpNow=15 expect=15x ratio=9 scale=30 t=333
+check npc=103848898 match=true matches=26 misses=0 damage=579
+bar npc=103848898 idx=27026 ratio=5 scale=30 hp=15 t=333
+sxp skill=Defence delta=15 t=335
+sxp skill=Magic delta=21 t=335
+drop delta=21 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=335
+xp npc=103848898 delta=21 idx=27026 mod=1025 dmg=15..15 predict=true multi=false max=105 start=18 table=1025 t=335
+splat npc=103848898 amount=15 idx=27026 type=16 mine=true hpNow=0 expect=15x ratio=5 scale=30 t=338
+check npc=103848898 match=true matches=27 misses=0 damage=594
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=338
+dead npc=103848898 idx=27026 t=338
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=28 quiet=17 high=7 period>=12 t=338
+gone npc=103848898 idx=27026 t=341
+spawn idx=28109 id=9188 t=352
+spawn idx=27026 id=9183 t=370
+spawn idx=28109 id=9188 t=389
+sxp skill=Defence delta=38 t=395
+sxp skill=Magic delta=50 t=395
+drop delta=50 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=3 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=395
+xp npc=103848898 delta=50 idx=27026 mod=1025 dmg=37..37 predict=true multi=false max=105 start=105 table=1025 t=395
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=395
+splat npc=103848898 amount=37 idx=27026 type=16 mine=true hpNow=68 expect=37x ratio=-1 scale=-1 t=399
+check npc=103848898 match=true matches=28 misses=0 damage=631
+bar npc=103848898 idx=27026 ratio=19 scale=30 hp=68 t=399
+sxp skill=Defence delta=53 t=400
+sxp skill=Magic delta=71 t=400
+drop delta=71 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=400
+xp npc=103848898 delta=71 idx=27026 mod=1025 dmg=52..52 predict=true multi=false max=105 start=68 table=1025 t=400
+splat npc=103848898 amount=52 idx=27026 type=16 mine=true hpNow=16 expect=52x ratio=19 scale=30 t=403
+check npc=103848898 match=true matches=29 misses=0 damage=683
+bar npc=103848898 idx=27026 ratio=5 scale=30 hp=16 t=403
+sxp skill=Defence delta=14 t=405
+sxp skill=Magic delta=19 t=405
+drop delta=19 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=405
+xp npc=103848898 delta=19 idx=27026 mod=1025 dmg=14..14 predict=true multi=false max=105 start=18 table=1025 t=405
+splat npc=103848898 amount=14 idx=27026 type=16 mine=true hpNow=2 expect=14x ratio=5 scale=30 t=408
+check npc=103848898 match=true matches=30 misses=0 damage=697
+bar npc=103848898 idx=27026 ratio=1 scale=30 hp=2 t=408
+sxp skill=Defence delta=2 t=410
+sxp skill=Magic delta=3 t=410
+drop delta=3 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=410
+xp npc=103848898 delta=3 idx=27026 mod=1025 dmg=2..2 predict=true multi=false max=105 start=3 table=1025 t=410
+splat npc=103848898 amount=3 idx=27026 type=16 mine=true hpNow=-1 expect=2x ratio=1 scale=30 t=413
+wait npc=103848898 idx=27026 read=2 splat=3 t=413
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=-1 t=413
+dead npc=103848898 idx=27026 t=413
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=13 quiet=17 high=8 period>=12 t=413
+neutral npc=103848898 idx=27026 read=2 got=3 why=kill+1 t=413
+gone npc=103848898 idx=27026 t=416
+spawn idx=27026 id=9183 t=445
+spawn idx=28109 id=9188 t=456
+sxp skill=Defence delta=20 t=461
+sxp skill=Magic delta=26 t=461
+drop delta=26 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=3 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=461
+xp npc=103848898 delta=26 idx=27026 mod=1025 dmg=19..19 predict=true multi=false max=105 start=105 table=1025 t=461
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=461
+splat npc=103848898 amount=19 idx=27026 type=16 mine=true hpNow=86 expect=19x ratio=-1 scale=-1 t=465
+check npc=103848898 match=true matches=31 misses=0 damage=716
+bar npc=103848898 idx=27026 ratio=24 scale=30 hp=86 t=465
+sxp skill=Defence delta=60 t=466
+sxp skill=Magic delta=80 t=466
+drop delta=80 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=466
+xp npc=103848898 delta=80 idx=27026 mod=1025 dmg=59..59 predict=true multi=false max=105 start=86 table=1025 t=466
+splat npc=103848898 amount=59 idx=27026 type=43 mine=true hpNow=27 expect=59x ratio=24 scale=30 t=469
+check npc=103848898 match=true matches=32 misses=0 damage=775
+bar npc=103848898 idx=27026 ratio=8 scale=30 hp=27 t=469
+sxp skill=Defence delta=28 t=471
+sxp skill=Magic delta=37 t=471
+drop delta=37 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=471
+xp npc=103848898 delta=37 idx=27026 mod=1025 dmg=27..27 predict=true multi=false max=105 start=28 table=1025 t=471
+splat npc=103848898 amount=27 idx=27026 type=16 mine=true hpNow=0 expect=27x ratio=8 scale=30 t=474
+check npc=103848898 match=true matches=33 misses=0 damage=802
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=474
+dead npc=103848898 idx=27026 t=474
+hpkill npc=103848898 raw=9183 idx=27026 regained=0 window=8 quiet=25 high=8 period>=12 t=474
+gone npc=103848898 idx=27026 t=477
+spawn idx=27026 id=9183 t=506
+sxp skill=Defence delta=2 t=612
+sxp skill=Magic delta=3 t=612
+drop delta=3 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=612
+xp npc=103848898 delta=3 idx=27026 mod=1025 dmg=2..2 predict=true multi=false max=105 start=105 table=1025 t=612
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=612
+splat npc=103848898 amount=2 idx=27026 type=16 mine=true hpNow=103 expect=2x ratio=-1 scale=-1 t=616
+check npc=103848898 match=true matches=34 misses=0 damage=804
+bar npc=103848898 idx=27026 ratio=29 scale=30 hp=103 t=616
+sxp skill=Defence delta=12 t=617
+sxp skill=Magic delta=16 t=617
+drop delta=16 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=617
+xp npc=103848898 delta=16 idx=27026 mod=1025 dmg=12..12 predict=true multi=false max=105 start=104 table=1025 t=617
+splat npc=103848898 amount=12 idx=27026 type=16 mine=true hpNow=91 expect=12x ratio=29 scale=30 t=620
+check npc=103848898 match=true matches=35 misses=0 damage=816
+bar npc=103848898 idx=27026 ratio=26 scale=30 hp=91 t=620
+sxp skill=Defence delta=23 t=622
+sxp skill=Magic delta=30 t=622
+drop delta=30 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=622
+xp npc=103848898 delta=30 idx=27026 mod=1025 dmg=22..22 predict=true multi=false max=105 start=94 table=1025 t=622
+splat npc=103848898 amount=22 idx=27026 type=16 mine=true hpNow=69 expect=22x ratio=26 scale=30 t=625
+check npc=103848898 match=true matches=36 misses=0 damage=838
+bar npc=103848898 idx=27026 ratio=20 scale=30 hp=69 t=625
+sxp skill=Defence delta=29 t=627
+sxp skill=Magic delta=40 t=627
+drop delta=40 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=627
+xp npc=103848898 delta=40 idx=27026 mod=1025 dmg=29..29 predict=true multi=false max=105 start=72 table=1025 t=627
+splat npc=103848898 amount=29 idx=27026 type=16 mine=true hpNow=40 expect=29x ratio=20 scale=30 t=630
+check npc=103848898 match=true matches=37 misses=0 damage=867
+bar npc=103848898 idx=27026 ratio=12 scale=30 hp=40 t=630
+sxp skill=Defence delta=27 t=632
+sxp skill=Magic delta=36 t=632
+drop delta=36 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=632
+xp npc=103848898 delta=36 idx=27026 mod=1025 dmg=26..26 predict=true multi=false max=105 start=43 table=1025 t=632
+splat npc=103848898 amount=26 idx=27026 type=16 mine=true hpNow=14 expect=26x ratio=12 scale=30 t=635
+check npc=103848898 match=true matches=38 misses=0 damage=893
+bar npc=103848898 idx=27026 ratio=5 scale=30 hp=14 t=635
+regen npc=103848898 raw=9183 idx=27026 seen=1 hp0=14 barLow=15 next=629 t=636
+sxp skill=Defence delta=15 t=637
+sxp skill=Magic delta=20 t=637
+drop delta=20 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=637
+xp npc=103848898 delta=20 idx=27026 mod=1025 dmg=15..15 predict=true multi=false max=105 start=18 table=1025 t=637
+splat npc=103848898 amount=15 idx=27026 type=16 mine=true hpNow=0 expect=15x ratio=5 scale=30 t=640
+check npc=103848898 match=true matches=39 misses=0 damage=908
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=640
+dead npc=103848898 idx=27026 t=640
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=23 quiet=25 high=10 period>=12 t=640
+gone npc=103848898 idx=27026 t=643
+spawn idx=27026 id=9183 t=672
+spawn idx=28109 id=9188 t=753
+sxp skill=Defence delta=44 t=754
+sxp skill=Magic delta=59 t=754
+drop delta=59 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=4 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=754
+xp npc=103848898 delta=59 idx=27026 mod=1025 dmg=43..43 predict=true multi=false max=105 start=105 table=1025 t=754
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=754
+splat npc=103848898 amount=43 idx=27026 type=16 mine=true hpNow=62 expect=43x ratio=-1 scale=-1 t=758
+check npc=103848898 match=true matches=40 misses=0 damage=951
+bar npc=103848898 idx=27026 ratio=18 scale=30 hp=62 t=758
+sxp skill=Defence delta=20 t=759
+sxp skill=Magic delta=26 t=759
+drop delta=26 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=759
+xp npc=103848898 delta=26 idx=27026 mod=1025 dmg=19..19 predict=true multi=false max=105 start=65 table=1025 t=759
+splat npc=103848898 amount=19 idx=27026 type=16 mine=true hpNow=43 expect=19x ratio=18 scale=30 t=763
+check npc=103848898 match=true matches=41 misses=0 damage=970
+bar npc=103848898 idx=27026 ratio=13 scale=30 hp=43 t=763
+sxp skill=Defence delta=45 t=764
+sxp skill=Magic delta=60 t=764
+drop delta=60 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=764
+xp npc=103848898 delta=60 idx=27026 mod=1025 dmg=44..44 predict=true multi=false max=105 start=47 table=1025 t=764
+regen npc=103848898 raw=9183 idx=27026 seen=1 hp0=43 barLow=44 next=771 t=764
+splat npc=103848898 amount=44 idx=27026 type=16 mine=true hpNow=0 expect=44x ratio=13 scale=30 t=767
+check npc=103848898 match=true matches=42 misses=0 damage=1014
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=767
+dead npc=103848898 idx=27026 t=767
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=8 quiet=25 high=12 period>=12 t=767
+gone npc=103848898 idx=27026 t=770
+spawn idx=27026 id=9183 t=799
+sxp skill=Defence delta=60 t=807
+sxp skill=Magic delta=80 t=807
+drop delta=80 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=807
+xp npc=103848898 delta=80 idx=27026 mod=1025 dmg=59..59 predict=true multi=false max=105 start=105 table=1025 t=807
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=807
+splat npc=103848898 amount=59 idx=27026 type=43 mine=true hpNow=46 expect=59x ratio=-1 scale=-1 t=811
+check npc=103848898 match=true matches=43 misses=0 damage=1073
+bar npc=103848898 idx=27026 ratio=13 scale=30 hp=46 t=811
+sxp skill=Defence delta=38 t=812
+sxp skill=Magic delta=51 t=812
+drop delta=51 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=812
+xp npc=103848898 delta=51 idx=27026 mod=1025 dmg=37..37 predict=true multi=false max=105 start=47 table=1025 t=812
+splat npc=103848898 amount=37 idx=27026 type=16 mine=true hpNow=9 expect=37x ratio=13 scale=30 t=815
+check npc=103848898 match=true matches=44 misses=0 damage=1110
+bar npc=103848898 idx=27026 ratio=3 scale=30 hp=9 t=815
+sxp skill=Defence delta=1 t=817
+sxp skill=Magic delta=1 t=817
+drop delta=1 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=817
+xp npc=103848898 delta=1 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=10 table=1025 t=817
+splat npc=103848898 amount=1 idx=27026 type=16 mine=true hpNow=8 expect=1x ratio=3 scale=30 t=820
+check npc=103848898 match=true matches=45 misses=0 damage=1111
+sxp skill=Defence delta=8 t=822
+sxp skill=Magic delta=11 t=822
+drop delta=11 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=822
+xp npc=103848898 delta=11 idx=27026 mod=1025 dmg=8..8 predict=true multi=false max=105 start=10 table=1025 t=822
+splat npc=103848898 amount=8 idx=27026 type=16 mine=true hpNow=0 expect=8x ratio=3 scale=30 t=825
+check npc=103848898 match=true matches=46 misses=0 damage=1119
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=825
+dead npc=103848898 idx=27026 t=825
+hpkill npc=103848898 raw=9183 idx=27026 regained=0 window=13 quiet=38 high=12 period>=14 t=825
+gone npc=103848898 idx=27026 t=828
+spawn idx=27026 id=9183 t=857
+sxp skill=Defence delta=32 t=869
+sxp skill=Magic delta=42 t=869
+drop delta=42 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=3 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=869
+xp npc=103848898 delta=42 idx=27026 mod=1025 dmg=31..31 predict=true multi=false max=105 start=105 table=1025 t=869
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=869
+splat npc=103848898 amount=31 idx=27026 type=16 mine=true hpNow=74 expect=31x ratio=-1 scale=-1 t=873
+check npc=103848898 match=true matches=47 misses=0 damage=1150
+bar npc=103848898 idx=27026 ratio=21 scale=30 hp=74 t=873
+sxp skill=Defence delta=44 t=874
+sxp skill=Magic delta=59 t=874
+drop delta=59 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=874
+xp npc=103848898 delta=59 idx=27026 mod=1025 dmg=43..43 predict=true multi=false max=105 start=76 table=1025 t=874
+splat npc=103848898 amount=43 idx=27026 type=16 mine=true hpNow=31 expect=43x ratio=21 scale=30 t=878
+check npc=103848898 match=true matches=48 misses=0 damage=1193
+bar npc=103848898 idx=27026 ratio=9 scale=30 hp=31 t=878
+sxp skill=Defence delta=20 t=879
+sxp skill=Magic delta=27 t=879
+drop delta=27 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=879
+xp npc=103848898 delta=27 idx=27026 mod=1025 dmg=20..20 predict=true multi=false max=105 start=32 table=1025 t=879
+splat npc=103848898 amount=20 idx=27026 type=16 mine=true hpNow=11 expect=20x ratio=9 scale=30 t=882
+check npc=103848898 match=true matches=49 misses=0 damage=1213
+bar npc=103848898 idx=27026 ratio=4 scale=30 hp=11 t=882
+sxp skill=Defence delta=13 t=889
+sxp skill=Magic delta=17 t=889
+drop delta=17 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=889
+xp npc=103848898 delta=17 idx=27026 mod=1025 dmg=12..12 predict=true multi=false max=105 start=14 table=1025 t=889
+splat npc=103848898 amount=12 idx=27026 type=16 mine=true hpNow=-1 expect=12x ratio=-1 scale=30 t=892
+check npc=103848898 match=true matches=50 misses=0 damage=1225
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=-1 t=892
+dead npc=103848898 idx=27026 t=892
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=18 quiet=38 high=13 period>=14 t=892
+gone npc=103848898 idx=27026 t=895
+spawn idx=27026 id=9183 t=924
+sxp skill=Defence delta=4 t=965
+sxp skill=Magic delta=5 t=965
+drop delta=5 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=3 dist=6 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=965
+xp npc=103848898 delta=5 idx=27026 mod=1025 dmg=4..4 predict=true multi=false max=105 start=105 table=1025 t=965
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=965
+splat npc=103848898 amount=4 idx=27026 type=16 mine=true hpNow=101 expect=4x ratio=-1 scale=-1 t=970
+check npc=103848898 match=true matches=51 misses=0 damage=1229
+sxp skill=Defence delta=33 t=970
+sxp skill=Magic delta=44 t=970
+drop delta=44 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=5 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=970
+xp npc=103848898 delta=44 idx=27026 mod=1025 dmg=32..32 predict=true multi=false max=105 start=101 table=1025 t=970
+bar npc=103848898 idx=27026 ratio=28 scale=30 hp=101 t=970
+spawn idx=28109 id=9188 t=972
+splat npc=103848898 amount=32 idx=27026 type=16 mine=true hpNow=69 expect=32x ratio=28 scale=30 t=975
+check npc=103848898 match=true matches=52 misses=0 damage=1261
+sxp skill=Defence delta=9 t=975
+sxp skill=Magic delta=12 t=975
+drop delta=12 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=975
+xp npc=103848898 delta=12 idx=27026 mod=1025 dmg=9..9 predict=true multi=false max=105 start=72 table=1025 t=975
+bar npc=103848898 idx=27026 ratio=20 scale=30 hp=69 t=975
+splat npc=103848898 amount=9 idx=27026 type=16 mine=true hpNow=60 expect=9x ratio=20 scale=30 t=978
+check npc=103848898 match=true matches=53 misses=0 damage=1270
+bar npc=103848898 idx=27026 ratio=17 scale=30 hp=60 t=978
+sxp skill=Defence delta=23 t=980
+sxp skill=Magic delta=32 t=980
+drop delta=32 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=980
+xp npc=103848898 delta=32 idx=27026 mod=1025 dmg=23..23 predict=true multi=false max=105 start=61 table=1025 t=980
+splat npc=103848898 amount=23 idx=27026 type=16 mine=true hpNow=37 expect=23x ratio=17 scale=30 t=983
+check npc=103848898 match=true matches=54 misses=0 damage=1293
+bar npc=103848898 idx=27026 ratio=11 scale=30 hp=37 t=983
+sxp skill=Defence delta=39 t=985
+sxp skill=Magic delta=51 t=985
+drop delta=51 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=985
+xp npc=103848898 delta=51 idx=27026 mod=1025 dmg=38..38 predict=true multi=false max=105 start=39 table=1025 t=985
+splat npc=103848898 amount=38 idx=27026 type=16 mine=true hpNow=-1 expect=38x ratio=11 scale=30 t=988
+check npc=103848898 match=true matches=55 misses=0 damage=1331
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=-1 t=988
+dead npc=103848898 idx=27026 t=988
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=17 quiet=38 high=14 period>=14 t=988
+gone npc=103848898 idx=27026 t=991
+spawn idx=27038 id=9184 t=1001
+spawn idx=28109 id=9188 t=1003
+sxp skill=Defence delta=42 t=1011
+sxp skill=Magic delta=56 t=1011
+drop delta=56 tgt=28109 end=28109 last=28109,28109 weapon=27275 style=3 dist=2 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=1011
+xp npc=103848898 delta=56 idx=28109 mod=1025 dmg=41..41 predict=true multi=false max=105 start=105 table=1025 t=1011
+new npc=103848898 maxHp=105 idx=28109 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=28109 ratio=-1 scale=-1 hp=105 t=1011
+splat npc=103848898 amount=41 idx=28109 type=16 mine=true hpNow=64 expect=41x ratio=-1 scale=-1 t=1015
+check npc=103848898 match=true matches=56 misses=0 damage=1372
+bar npc=103848898 idx=28109 ratio=18 scale=30 hp=64 t=1015
+sxp skill=Defence delta=52 t=1017
+sxp skill=Magic delta=70 t=1017
+drop delta=70 tgt=28109 end=28109 last=-1,-1 weapon=27275 style=3 dist=4 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=1017
+xp npc=103848898 delta=70 idx=28109 mod=1025 dmg=51..51 predict=true multi=false max=105 start=65 table=1025 t=1017
+splat npc=103848898 amount=51 idx=28109 type=16 mine=true hpNow=13 expect=51x ratio=18 scale=30 t=1021
+check npc=103848898 match=true matches=57 misses=0 damage=1423
+bar npc=103848898 idx=28109 ratio=4 scale=30 hp=13 t=1021
+spawn idx=27026 id=9183 t=1022
+sxp skill=Defence delta=14 t=1022
+sxp skill=Magic delta=18 t=1022
+drop delta=18 tgt=28109 end=28109 last=28109,28109 weapon=27275 style=3 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=1022
+xp npc=103848898 delta=18 idx=28109 mod=1025 dmg=13..13 predict=true multi=false max=105 start=14 table=1025 t=1022
+splat npc=103848898 amount=13 idx=28109 type=16 mine=true hpNow=0 expect=13x ratio=4 scale=30 t=1025
+check npc=103848898 match=true matches=58 misses=0 damage=1436
+bar npc=103848898 idx=28109 ratio=0 scale=30 hp=0 t=1025
+dead npc=103848898 idx=28109 t=1025
+hpkill npc=103848898 raw=9188 idx=28109 regained=0 window=9 quiet=9 high=0 period>=0 t=1025
+gone npc=103848898 idx=28109 t=1028
+spawn idx=27026 id=9183 t=1043
+sxp skill=Defence delta=58 t=1047
+sxp skill=Magic delta=78 t=1047
+drop delta=78 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=3 dist=7 anim=9493 multi=false spec=false magic=true xpIn=Def,Mag, why=ok t=1047
+xp npc=103848898 delta=78 idx=27026 mod=1025 dmg=57..57 predict=true multi=false max=105 start=105 table=1025 t=1047
+new npc=103848898 maxHp=105 idx=27026 startHp=105 bonus=1025 checked=true
+bar npc=103848898 idx=27026 ratio=-1 scale=-1 hp=105 t=1047
+splat npc=103848898 amount=57 idx=27026 type=16 mine=true hpNow=48 expect=57x ratio=-1 scale=-1 t=1052
+check npc=103848898 match=true matches=59 misses=0 damage=1493
+sxp skill=Magic delta=12 t=1052
+drop delta=8 tgt=27026 end=27026 last=27026,27026 weapon=27275 style=0 dist=6 anim=9493 multi=false spec=false magic=true xpIn=Mag, why=ok t=1052
+xp npc=103848898 delta=8 idx=27026 mod=1025 dmg=6..6 predict=true multi=false max=105 start=50 table=1025 t=1052
+bar npc=103848898 idx=27026 ratio=14 scale=30 hp=48 t=1052
+splat npc=103848898 amount=6 idx=27026 type=16 mine=true hpNow=42 expect=6x ratio=14 scale=30 t=1057
+check npc=103848898 match=true matches=60 misses=0 damage=1499
+bar npc=103848898 idx=27026 ratio=12 scale=30 hp=42 t=1057
+sxp skill=Magic delta=64 t=1059
+drop delta=42 tgt=27026 end=27026 last=-1,27026 weapon=27275 style=0 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Mag, why=ok t=1059
+xp npc=103848898 delta=42 idx=27026 mod=1025 dmg=31..31 predict=true multi=false max=105 start=43 table=1025 t=1059
+splat npc=103848898 amount=31 idx=27026 type=16 mine=true hpNow=11 expect=31x ratio=12 scale=30 t=1062
+check npc=103848898 match=true matches=61 misses=0 damage=1530
+bar npc=103848898 idx=27026 ratio=4 scale=30 hp=11 t=1062
+sxp skill=Magic delta=2 t=1064
+drop delta=2 tgt=27026 end=27026 last=-1,-1 weapon=27275 style=0 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Mag, why=ok t=1064
+xp npc=103848898 delta=2 idx=27026 mod=1025 dmg=1..1 predict=true multi=false max=105 start=14 table=1025 t=1064
+splat npc=103848898 amount=1 idx=27026 type=16 mine=true hpNow=10 expect=1x ratio=4 scale=30 t=1067
+check npc=103848898 match=true matches=62 misses=0 damage=1531
+regen npc=103848898 raw=9183 idx=27026 seen=1 hp0=10 barLow=11 next=1067 t=1068
+sxp skill=Magic delta=22 t=1069
+drop delta=15 tgt=27026 end=27026 last=27026,-1 weapon=27275 style=0 dist=1 anim=9493 multi=false spec=false magic=true xpIn=Mag, why=ok t=1069
+xp npc=103848898 delta=15 idx=27026 mod=1025 dmg=11..11 predict=true multi=false max=105 start=14 table=1025 t=1069
+splat npc=103848898 amount=11 idx=27026 type=16 mine=true hpNow=0 expect=11x ratio=4 scale=30 t=1072
+check npc=103848898 match=true matches=63 misses=0 damage=1542
+bar npc=103848898 idx=27026 ratio=0 scale=30 hp=0 t=1072
+dead npc=103848898 idx=27026 t=1072
+hpkill npc=103848898 raw=9183 idx=27026 regained=1 window=19 quiet=38 high=16 period>=14 t=1072
+gone npc=103848898 idx=27026 t=1077

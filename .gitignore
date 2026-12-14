@@ -1,0 +1,9 @@
+.gradle/
+build/
+.idea/
+*.iml
+out/
+__pycache__/
+# local backups (never published)
+*.bak-*
+.bak-*/

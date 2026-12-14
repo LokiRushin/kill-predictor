@@ -1,0 +1,262 @@
+new npc=11911 maxHp=22 startHp=22
+xp npc=11911 delta=23 mod=1000 dmg=17..17 predict=true multi=false t=14
+xp npc=11911 delta=22 mod=1000 dmg=17..17 predict=true multi=false t=19
+splat npc=11911 amount=17 hpNow=5 expect=17x t=20
+check npc=11911 match=true
+new npc=11916 maxHp=22 startHp=22
+xp npc=11916 delta=30 mod=1000 dmg=22..22 predict=true multi=false t=25
+splat npc=11916 amount=22 hpNow=0 expect=22x t=30
+check npc=11916 match=true
+new npc=11917 maxHp=22 startHp=22
+xp npc=11917 delta=17 mod=1000 dmg=13..13 predict=true multi=false t=30
+xp npc=11917 delta=1 mod=1000 dmg=1..1 predict=true multi=false t=35
+splat npc=11917 amount=13 hpNow=9 expect=13x t=36
+check npc=11917 match=true
+xp npc=11917 delta=4 mod=1000 dmg=3..3 predict=true multi=false t=40
+splat npc=11917 amount=1 hpNow=8 expect=1x t=41
+check npc=11917 match=true
+splat npc=11917 amount=3 hpNow=5 expect=3x t=44
+check npc=11917 match=true
+xp npc=11917 delta=7 mod=1000 dmg=5..5 predict=true multi=false t=45
+splat npc=11917 amount=5 hpNow=0 expect=5x t=48
+check npc=11917 match=true
+new npc=11917 maxHp=22 startHp=22
+xp npc=11917 delta=29 mod=1000 dmg=22..22 predict=true multi=false t=117
+splat npc=11917 amount=22 hpNow=0 expect=22x t=122
+check npc=11917 match=true
+new npc=11915 maxHp=22 startHp=22
+xp npc=11915 delta=27 mod=1000 dmg=20..20 predict=true multi=false t=122
+splat npc=11915 amount=20 hpNow=2 expect=20x t=127
+check npc=11915 match=true
+xp npc=11915 delta=2 mod=1000 dmg=2..2 predict=true multi=false t=127
+splat npc=11915 amount=2 hpNow=0 expect=2x t=132
+check npc=11915 match=true
+session
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=30 mod=1000 dmg=22..23 predict=true multi=false t=8
+splat npc=1043903302 amount=22 hpNow=0 expect=22? t=13
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=29 mod=1000 dmg=22..22 predict=true multi=false t=15
+splat npc=1043903302 amount=22 hpNow=0 expect=22x t=19
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=29 mod=1000 dmg=22..22 predict=true multi=false t=23
+splat npc=1043903302 amount=22 hpNow=0 expect=22x t=28
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=23 mod=1000 dmg=17..17 predict=true multi=false t=32
+splat npc=1043903302 amount=17 hpNow=5 expect=17x t=36
+check npc=1043903302 match=true
+xp npc=1043903302 delta=6 mod=1000 dmg=5..5 predict=true multi=false t=37
+splat npc=1043903302 amount=5 hpNow=0 expect=5x t=41
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=16 mod=1000 dmg=12..12 predict=true multi=false t=54
+splat npc=1043903302 amount=12 hpNow=10 expect=12x t=58
+check npc=1043903302 match=true
+xp npc=1043903302 delta=14 mod=1000 dmg=10..10 predict=true multi=false t=59
+splat npc=1043903302 amount=10 hpNow=0 expect=10x t=62
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=20 mod=1000 dmg=15..15 predict=true multi=false t=133
+splat npc=1043903302 amount=15 hpNow=7 expect=15x t=137
+check npc=1043903302 match=true
+xp npc=1043903302 delta=9 mod=1000 dmg=7..7 predict=true multi=false t=143
+splat npc=1043903302 amount=7 hpNow=0 expect=7x t=146
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=29 mod=1000 dmg=22..22 predict=true multi=false t=148
+splat npc=1043903302 amount=22 hpNow=0 expect=22x t=152
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=30 mod=1000 dmg=22..22 predict=true multi=false t=156
+splat npc=1043903302 amount=22 hpNow=0 expect=22x t=160
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=29 mod=1000 dmg=22..22 predict=true multi=false t=163
+splat npc=1043903302 amount=22 hpNow=0 expect=22x t=167
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=17 mod=1000 dmg=13..13 predict=true multi=false t=191
+splat npc=1043903302 amount=13 hpNow=9 expect=13x t=196
+check npc=1043903302 match=true
+xp npc=1043903302 delta=12 mod=1000 dmg=9..9 predict=true multi=false t=196
+splat npc=1043903302 amount=9 hpNow=0 expect=9x t=201
+check npc=1043903302 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=1 mod=1000 dmg=1..1 predict=true multi=false t=307
+splat npc=1043903302 amount=1 hpNow=21 expect=1x t=312
+check npc=1043903302 match=true
+new npc=47011879 maxHp=20 startHp=20
+xp npc=47011879 delta=27 mod=1000 dmg=20..20 predict=true multi=false t=424
+splat npc=47011879 amount=20 hpNow=0 expect=20x t=428
+check npc=47011879 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=24 mod=1000 dmg=18..18 predict=true multi=false t=432
+splat npc=344045342 amount=18 hpNow=0 expect=18x t=437
+check npc=344045342 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=24 mod=1000 dmg=18..18 predict=true multi=false t=439
+splat npc=344045342 amount=18 hpNow=0 expect=18x t=444
+check npc=344045342 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=24 mod=1000 dmg=18..18 predict=true multi=false t=444
+splat npc=344045342 amount=18 hpNow=0 expect=18x t=449
+check npc=344045342 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=24 mod=1000 dmg=18..18 predict=true multi=false t=449
+splat npc=344045342 amount=18 hpNow=0 expect=18x t=454
+check npc=344045342 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=1 mod=1000 dmg=1..1 predict=true multi=false t=465
+splat npc=344045342 amount=1 hpNow=17 expect=1x t=470
+check npc=344045342 match=true
+xp npc=344045342 delta=20 mod=1000 dmg=15..15 predict=true multi=false t=471
+splat npc=344045342 amount=15 hpNow=2 expect=15x t=475
+check npc=344045342 match=true
+xp npc=344045342 delta=3 mod=1000 dmg=2..2 predict=true multi=false t=481
+splat npc=344045342 amount=2 hpNow=0 expect=2x t=486
+check npc=344045342 match=true
+new npc=47011879 maxHp=20 startHp=20
+xp npc=47011879 delta=27 mod=1000 dmg=20..20 predict=true multi=false t=487
+splat npc=47011879 amount=20 hpNow=0 expect=20x t=491
+check npc=47011879 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=1 mod=1000 dmg=1..1 predict=true multi=false t=494
+splat npc=344045342 amount=1 hpNow=17 expect=1x t=498
+check npc=344045342 match=true
+xp npc=344045342 delta=1 mod=1000 dmg=1..1 predict=true multi=false t=499
+splat npc=344045342 amount=1 hpNow=16 expect=1x t=502
+check npc=344045342 match=true
+xp npc=344045342 delta=21 mod=1000 dmg=16..16 predict=true multi=false t=504
+splat npc=344045342 amount=16 hpNow=0 expect=16x t=507
+check npc=344045342 match=true
+new npc=344045342 maxHp=18 startHp=18
+xp npc=344045342 delta=24 mod=1000 dmg=18..18 predict=true multi=false t=598
+splat npc=344045342 amount=18 hpNow=0 expect=18x t=602
+check npc=344045342 match=true
+new npc=299591624 maxHp=16 startHp=16
+xp npc=299591624 delta=22 mod=1000 dmg=16..16 predict=true multi=false t=1345
+splat npc=299591624 amount=16 hpNow=0 expect=16x t=1350
+check npc=299591624 match=true
+new npc=1043903302 maxHp=22 startHp=22
+xp npc=1043903302 delta=29 mod=1000 dmg=22..22 predict=true multi=false t=1393
+splat npc=1043903302 amount=22 hpNow=0 expect=22x t=1399
+check npc=1043903302 match=true
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=5 mod=1025 dmg=4..4 predict=true multi=false t=1462
+splat npc=9183 amount=4 hpNow=101 expect=4x t=1467
+check npc=9183 match=true
+xp npc=9183 delta=36 mod=1025 dmg=26..26 predict=true multi=false t=1470
+splat npc=9183 amount=26 hpNow=46 expect=none t=1474
+xp npc=9183 delta=38 mod=1025 dmg=28..28 predict=true multi=false t=1480
+splat npc=9183 amount=28 hpNow=18 expect=none t=1485
+xp npc=9183 delta=10 mod=1025 dmg=7..7 predict=true multi=false t=1485
+splat npc=9183 amount=7 hpNow=11 expect=none t=1490
+xp npc=9183 delta=13 mod=1025 dmg=10..10 predict=true multi=false t=1490
+splat npc=9183 amount=10 hpNow=1 expect=none t=1495
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=40 mod=1025 dmg=29..29 predict=true multi=false t=1571
+splat npc=9183 amount=29 hpNow=76 expect=29x t=1576
+check npc=9183 match=true
+xp npc=9183 delta=30 mod=1025 dmg=22..22 predict=true multi=false t=1576
+splat npc=9183 amount=22 hpNow=54 expect=22x t=1581
+check npc=9183 match=true
+xp npc=9183 delta=39 mod=1025 dmg=29..29 predict=true multi=false t=1581
+splat npc=9183 amount=29 hpNow=25 expect=29x t=1587
+check npc=9183 match=true
+xp npc=9183 delta=36 mod=1025 dmg=26..26 predict=true multi=false t=1589
+splat npc=9183 amount=26 hpNow=-1 expect=26x t=1594
+check npc=9183 match=true
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=64 mod=1025 dmg=47..47 predict=true multi=false t=1848
+splat npc=9183 amount=47 hpNow=58 expect=47x t=1852
+check npc=9183 match=true
+xp npc=9183 delta=22 mod=1025 dmg=16..16 predict=true multi=false t=1853
+splat npc=9183 amount=16 hpNow=42 expect=16x t=1858
+check npc=9183 match=true
+xp npc=9183 delta=57 mod=1025 dmg=42..42 predict=true multi=false t=1858
+splat npc=9183 amount=43 hpNow=-1 expect=42x t=1863
+check npc=9183 match=false
+session
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=81 mod=1025 dmg=59..59 predict=true multi=false t=9
+splat npc=9183 amount=59 hpNow=46 expect=59x t=12
+check npc=9183 match=true
+xp npc=9183 delta=4 mod=1025 dmg=3..3 predict=true multi=false t=14
+splat npc=9183 amount=3 hpNow=43 expect=3x t=19
+check npc=9183 match=true
+xp npc=9183 delta=36 mod=1025 dmg=26..26 predict=true multi=false t=19
+splat npc=9183 amount=26 hpNow=17 expect=26x t=24
+check npc=9183 match=true
+xp npc=9183 delta=20 mod=1025 dmg=15..15 predict=true multi=false t=24
+splat npc=9183 amount=15 hpNow=2 expect=15x t=29
+check npc=9183 match=true
+xp npc=9183 delta=4 mod=1025 dmg=3..3 predict=true multi=false t=31
+splat npc=9183 amount=3 hpNow=-1 expect=3x t=37
+check npc=9183 match=true
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=32 mod=1025 dmg=23..23 predict=true multi=false t=74
+splat npc=9183 amount=23 hpNow=82 expect=23x t=78
+check npc=9183 match=true
+xp npc=9183 delta=56 mod=1025 dmg=41..41 predict=true multi=false t=79
+splat npc=9183 amount=41 hpNow=41 expect=41x t=84
+check npc=9183 match=true
+xp npc=9183 delta=5 mod=1025 dmg=4..4 predict=true multi=false t=84
+splat npc=9183 amount=4 hpNow=37 expect=4x t=89
+check npc=9183 match=true
+xp npc=9183 delta=52 mod=1025 dmg=38..38 predict=true multi=false t=93
+splat npc=9183 amount=38 hpNow=-1 expect=38x t=97
+check npc=9183 match=true
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=54 mod=1025 dmg=40..40 predict=true multi=false t=155
+splat npc=9183 amount=40 hpNow=65 expect=40x t=159
+check npc=9183 match=true
+xp npc=9183 delta=20 mod=1025 dmg=14..14 predict=true multi=false t=160
+splat npc=9183 amount=14 hpNow=51 expect=14x t=164
+check npc=9183 match=true
+xp npc=9183 delta=31 mod=1025 dmg=23..23 predict=true multi=false t=165
+splat npc=9183 amount=23 hpNow=28 expect=23x t=169
+check npc=9183 match=true
+xp npc=9183 delta=40 mod=1025 dmg=29..29 predict=true multi=false t=170
+splat npc=9183 amount=29 hpNow=0 expect=29x t=175
+check npc=9183 match=true
+new npc=9188 maxHp=105 startHp=105
+xp npc=9188 delta=68 mod=1025 dmg=50..50 predict=true multi=false t=231
+splat npc=9188 amount=50 hpNow=55 expect=50x t=235
+check npc=9188 match=true
+xp npc=9188 delta=45 mod=1025 dmg=33..33 predict=true multi=false t=236
+splat npc=9188 amount=33 hpNow=22 expect=33x t=241
+check npc=9188 match=true
+xp npc=9188 delta=12 mod=1025 dmg=9..9 predict=true multi=false t=241
+splat npc=9188 amount=9 hpNow=13 expect=9x t=246
+check npc=9188 match=true
+xp npc=9188 delta=18 mod=1025 dmg=13..13 predict=true multi=false t=248
+splat npc=9188 amount=13 hpNow=0 expect=13x t=253
+check npc=9188 match=true
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=22 mod=1025 dmg=16..16 predict=true multi=false t=289
+splat npc=9183 amount=16 hpNow=89 expect=16x t=294
+check npc=9183 match=true
+xp npc=9183 delta=71 mod=1025 dmg=52..52 predict=true multi=false t=297
+splat npc=9183 amount=52 hpNow=37 expect=52x t=302
+check npc=9183 match=true
+xp npc=9183 delta=52 mod=1025 dmg=38..38 predict=true multi=false t=304
+splat npc=9183 amount=38 hpNow=-1 expect=38x t=308
+check npc=9183 match=true
+new npc=9183 maxHp=105 startHp=105
+xp npc=9183 delta=45 mod=1025 dmg=33..33 predict=true multi=false t=398
+splat npc=9183 amount=33 hpNow=72 expect=33x t=402
+check npc=9183 match=true
+xp npc=9183 delta=27 mod=1025 dmg=20..20 predict=true multi=false t=404
+splat npc=9183 amount=20 hpNow=52 expect=20x t=409
+check npc=9183 match=true
+xp npc=9183 delta=4 mod=1025 dmg=3..3 predict=true multi=false t=409
+xp npc=9183 delta=12 mod=1025 dmg=9..9 predict=true multi=false t=414
+splat npc=9183 amount=3 hpNow=49 expect=3x t=415
+check npc=9183 match=true
+splat npc=9183 amount=9 hpNow=40 expect=9x t=420
+check npc=9183 match=true
+xp npc=9183 delta=56 mod=1025 dmg=41..41 predict=true multi=false t=427
+splat npc=9183 amount=42 hpNow=-2 expect=41x t=431
+check npc=9183 match=false
