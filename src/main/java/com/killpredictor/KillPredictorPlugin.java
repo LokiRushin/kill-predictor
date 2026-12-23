@@ -496,6 +496,8 @@ public class KillPredictorPlugin extends Plugin
 	 */
 	private final Map<Integer, Integer> gens = new HashMap<>();
 	private int tgtGen1, tgtGen2;
+	private NPC previousTarget, earlierTarget;
+	private boolean previousDying, earlierDying;
 
 	private int gen(int idx) { return gens.getOrDefault(idx, 0); }
 
@@ -605,7 +607,7 @@ public class KillPredictorPlugin extends Plugin
 
 	private void resetTickState()
 	{
-		drops.clear(); skillXp.clear(); skillTick.clear(); specEnd = -1; tgtEnd1 = -1; tgtEnd2 = -1;
+		drops.clear(); skillXp.clear(); skillTick.clear(); specEnd = -1; clearTargetHistory();
 		needSeed = true;                                    // (item 3)
 	}
 
@@ -1078,15 +1080,32 @@ public class KillPredictorPlugin extends Plugin
 		coreMaxed = false;
 	}
 
-	private void routeDrops(int tgtEnd)
+	private void clearTargetHistory()
 	{
+		tgtEnd1 = tgtEnd2 = -1;
+		previousTarget = earlierTarget = null;
+		previousDying = earlierDying = false;
+	}
+
+	// A living previous target might still own the drop. Only disregard a different
+	// target if it was already dying before this tick and has not revived or changed.
+	private int historyIndex(NPC old, int index, int generation, boolean wasDying, NPC confirmed)
+	{
+		if (old == null) return -1;
+		if (gen(index) != generation) return Integer.MAX_VALUE;
+		if (confirmed == null || old == confirmed) return index;
+		if (index == confirmed.getIndex()) return Integer.MAX_VALUE;
+		return wasDying && dying(old) ? -1 : index;
+	}
+
+	private void routeDrops(NPC endTarget)
+	{
+		int tgtEnd = endTarget == null ? -1 : endTarget.getIndex();
 		if (drops.isEmpty()) return;
 		boolean league = xpWorld(client.getWorldType());
 		boolean multi = client.getVarbitValue(VarbitID.MULTIWAY_INDICATOR) == 1;
 		boolean magicMaxed = client.getSkillExperience(Skill.MAGIC) >= MAX_XP;
 		int specNow = client.getVarpValue(VarPlayerID.SA_ENERGY);
-		// (item 4): target history from another life of that index counts as a switch
-		int h1 = tgtEnd1 >= 0 && gen(tgtEnd1) != tgtGen1 ? Integer.MAX_VALUE : tgtEnd1, h2 = tgtEnd2 >= 0 && gen(tgtEnd2) != tgtGen2 ? Integer.MAX_VALUE : tgtEnd2;
 		int hpTick = 0;                                      // item 2: this tick's Hitpoints XP, all drops
 		for (Drop d : drops) hpTick += d.delta;
 		for (Drop d : drops)
@@ -1097,10 +1116,18 @@ public class KillPredictorPlugin extends Plugin
 			// (item 3): Magic XP that may have come unseen (no baseline yet) counts as Magic (area in multi)
 			if (!skillXp.containsKey(Skill.MAGIC) && !magicMaxed) magic = true;
 			int tgt = d.npc == null ? -1 : d.npc.getIndex();
-			String why = silence(league, d.maxed, tgt, tgtEnd, h1, h2, spec, multi, magic, magicMaxed,
+			// A reused index can point to a different NPC even within one tick.
+			// Relax history only for a confirmed current target and unchanged old lives.
+			boolean sameTarget = d.npc != null && d.npc == endTarget;
+			// Returning to a wounded target can hide a heal during projectile flight.
+			NPC fresh = sameTarget && !npcs.containsKey(tgt) && !brain.models.containsKey(tgt)
+				&& endTarget.getHealthRatio() < 0 ? endTarget : null;
+			int last = historyIndex(previousTarget, tgtEnd1, tgtGen1, previousDying, fresh);
+			int prior = historyIndex(earlierTarget, tgtEnd2, tgtGen2, earlierDying, fresh);
+			String why = silence(league, d.maxed, tgt, tgtEnd, last, prior, spec, multi, magic, magicMaxed,
 				in(AOE_WEAPONS, d.weapon), in(MULTI_HIT, d.weapon), d.anim == AOE_ANIM, !enabledHere());
 			// (item 4): the NPC changed form, died or its index got a new life since the drop: not routed
-			if ((why == null || why.equals("aoe") || why.equals("raid")) && d.npc != null && (gen(tgt) != d.gen || d.npc.getId() != d.raw)) why = "changed";
+			if ((why == null || why.equals("aoe") || why.equals("raid")) && d.npc != null && (gen(tgt) != d.gen || d.npc.getId() != d.raw || (tgt == tgtEnd && !sameTarget))) why = "changed";
 			// (item 2): no Attack/Strength/Defence/Ranged/Magic XP this tick = not my attack (a lamp, a quest)
 			if ((why == null || why.equals("aoe") || why.equals("raid")) && !attackXp(d.tick)) why = "noattack";
 			else if ((why == null || why.equals("aoe") || why.equals("raid")) && hpTick > hpXpFits(d.tick)) why = "xpsize";
@@ -1232,7 +1259,7 @@ public class KillPredictorPlugin extends Plugin
 		int tgtEnd = t instanceof NPC ? ((NPC) t).getIndex() : -1;
 		weaponTick();
 		coreTick(t instanceof NPC ? (NPC) t : null);        // first, so this tick's audits see its verdict
-		routeDrops(tgtEnd);
+		routeDrops(t instanceof NPC ? (NPC) t : null);
 		brain.tick(client.getTickCount());
 		updateParty();
 		// seen dead counts as an empty bar verdicts, audit)
@@ -1245,6 +1272,12 @@ public class KillPredictorPlugin extends Plugin
 		}
 		hud();                                               // (fixes, item 1)
 		partyTick(client.getTickCount());                    // nothing without a party
+		// Only a death observed before the next attack can disambiguate a switch.
+		// Never infer death from an empty health bar (it can be a phase change).
+		earlierTarget = previousTarget;
+		earlierDying = earlierTarget != null && gen(tgtEnd1) == tgtGen1 && dying(earlierTarget);
+		previousTarget = t instanceof NPC ? (NPC) t : null;
+		previousDying = previousTarget != null && dying(previousTarget);
 		tgtEnd2 = tgtEnd1; tgtEnd1 = tgtEnd;
 		tgtGen2 = tgtGen1; tgtGen1 = tgtEnd >= 0 ? gen(tgtEnd) : 0;   // item 4
 		specEnd = client.getVarpValue(VarPlayerID.SA_ENERGY);
@@ -1463,7 +1496,7 @@ public class KillPredictorPlugin extends Plugin
 		{
 			// (item 6): XP not routed yet is thrown away: the hidden tenths moved unread, so they start over
 			if (!drops.isEmpty()) brain.skip(drops.get(0).delta, client.getTickCount(), "loading", -1);
-			brain.loading(); npcs.clear(); coreTracked.clear(); projs.clear(); thralls.clear(); drops.clear(); tgtEnd1 = -1; tgtEnd2 = -1; gens.clear();
+			brain.loading(); npcs.clear(); coreTracked.clear(); projs.clear(); thralls.clear(); drops.clear(); clearTargetHistory(); gens.clear();
 			if (party != null) { int tk = client.getTickCount(); ps(() -> party.loading(tk)); }   // indexes start over
 		}
 		else if (s == GameState.LOGGED_IN) needSeed = true;   // item 3

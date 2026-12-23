@@ -36,7 +36,8 @@ under the plugin's stated assumptions (see Assumptions), and it is rare.
 When the XP cannot be read reliably, it shows no estimate for that hit. It does not predict:
 
 - in multi-way combat with area attacks: barrage and burst, chinchompas, Venator bow, Hallowfell, scythe, or any magic;
-- on special attacks, or when you switched targets this tick or the last;
+- on special attacks or uncertain target switches in the last two ticks. If the previous monster was already dying
+  before this tick and the XP drop and end of the tick identify the same untracked monster with no visible health bar, prediction can resume sooner.
 - on Leagues, Deadman and tournament worlds (their XP rules differ), or at 200M Hitpoints XP;
 - inside Chambers, Theatre and Tombs, unless you turn on "Predict inside raids". Raid plugins cover those;
 - on monsters whose XP bonus changes with their state, or is outside 1.0 to 3.0. Their HP shows in grey with no

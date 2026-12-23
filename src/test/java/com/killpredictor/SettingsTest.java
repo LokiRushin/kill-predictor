@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -37,8 +38,11 @@ import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.game.NPCManager;
 import net.runelite.api.NPC;
+import net.runelite.api.Player;
 import net.runelite.api.Point;
+import net.runelite.api.Skill;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.StatChanged;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.Alpha;
 import net.runelite.client.config.ConfigItem;
@@ -455,5 +459,120 @@ public class SettingsTest
 		assertTrue(writes.isEmpty());
 		plugin.onClientShutdown(null);
 		assertTrue(saved.get("trusted").contains("1000559=1000"));
+	}
+
+	private Player prepareTarget(NPC target)
+	{
+		Player player = mock(Player.class);
+		when(plugin.client.getLocalPlayer()).thenReturn(player);
+		when(player.getInteracting()).thenReturn(target);
+		plugin.npcManager = mock(NPCManager.class);
+		when(plugin.npcManager.getHealth(anyInt())).thenReturn(60);
+		plugin.startUp();
+		plugin.onStatChanged(new StatChanged(Skill.HITPOINTS, 1000, 99, 99));
+		plugin.onStatChanged(new StatChanged(Skill.STRENGTH, 1000, 99, 99));
+		plugin.onGameTick(new GameTick());
+		tick++;
+		return player;
+	}
+
+	private void attack()
+	{
+		plugin.onStatChanged(new StatChanged(Skill.HITPOINTS, 1004, 99, 99));
+		plugin.onStatChanged(new StatChanged(Skill.STRENGTH, 1012, 99, 99));
+	}
+
+	@Test
+	public void reusedIndexCannotTransferAnXpDrop()
+	{
+		NPC old = npc(7), next = npc(7);
+		// The previous tick already showed the new life. Only the XP event saw the old one.
+		Player player = prepareTarget(next);
+		when(player.getInteracting()).thenReturn(old);
+		attack();
+		when(player.getInteracting()).thenReturn(next);
+		plugin.onGameTick(new GameTick());
+		assertFalse(plugin.npcs.containsKey(7));
+	}
+
+	@Test
+	public void confirmedDeathAllowsTheNextTarget()
+	{
+		NPC old = npc(7), next = npc(8);
+		when(next.getHealthRatio()).thenReturn(-1);
+		when(old.isDead()).thenReturn(true);
+		Player player = prepareTarget(old);
+		when(player.getInteracting()).thenReturn(next);
+		attack();
+		plugin.onGameTick(new GameTick());
+		assertSame(next, plugin.npcs.get(8));
+	}
+
+	@Test
+	public void visibleWoundKeepsSwitchProtection()
+	{
+		NPC old = npc(7), next = npc(8);
+		when(old.isDead()).thenReturn(true);
+		when(next.getHealthRatio()).thenReturn(18);
+		Player player = prepareTarget(old);
+		when(player.getInteracting()).thenReturn(next);
+		attack();
+		plugin.onGameTick(new GameTick());
+		assertFalse(plugin.npcs.containsKey(8));
+	}
+
+	@Test
+	public void trackedTargetWithHiddenBarKeepsSwitchProtection()
+	{
+		NPC old = npc(7), next = npc(8);
+		when(old.isDead()).thenReturn(true);
+		when(next.getHealthRatio()).thenReturn(-1);
+		Player player = prepareTarget(old);
+		plugin.npcs.put(8, next);
+		when(player.getInteracting()).thenReturn(next);
+		attack();
+		plugin.onGameTick(new GameTick());
+		assertFalse(plugin.brain.models.containsKey(8));
+	}
+
+	@Test
+	public void emptyBarAndDeathOnAttackTickAreInsufficient()
+	{
+		NPC old = npc(7), next = npc(8);
+		when(next.getHealthRatio()).thenReturn(-1);
+		Player player = prepareTarget(old);
+		when(player.getInteracting()).thenReturn(next);
+		attack();
+		when(old.isDead()).thenReturn(true);
+		plugin.onGameTick(new GameTick());
+		assertFalse(plugin.npcs.containsKey(8));
+	}
+
+	@Test
+	public void livingTargetTwoTicksAgoStillBlocksDrop()
+	{
+		NPC old = npc(7), next = npc(8);
+		when(next.getHealthRatio()).thenReturn(-1);
+		Player player = prepareTarget(old);
+		when(player.getInteracting()).thenReturn(next);
+		plugin.onGameTick(new GameTick());
+		tick++;
+		attack();
+		plugin.onGameTick(new GameTick());
+		assertFalse(plugin.npcs.containsKey(8));
+	}
+
+	@Test
+	public void revivalRestoresSwitchProtection()
+	{
+		NPC old = npc(7), next = npc(8);
+		when(next.getHealthRatio()).thenReturn(-1);
+		when(old.isDead()).thenReturn(true);
+		Player player = prepareTarget(old);
+		when(old.isDead()).thenReturn(false);
+		when(player.getInteracting()).thenReturn(next);
+		attack();
+		plugin.onGameTick(new GameTick());
+		assertFalse(plugin.npcs.containsKey(8));
 	}
 }
