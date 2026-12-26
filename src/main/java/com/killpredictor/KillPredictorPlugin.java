@@ -404,6 +404,7 @@ public class KillPredictorPlugin extends Plugin
 	/** An index now holds another NPC object (another view, a respawn): the old one's party episode and counted model end. */
 	private void replaced(int idx, NPC now)
 	{
+		moved(idx, now);
 		NPC old = npcs.get(idx);
 		if (old == null || old == now) return;
 		int tk = client.getTickCount();
@@ -503,6 +504,7 @@ public class KillPredictorPlugin extends Plugin
 
 	private void newLife(int idx)
 	{
+		bookedOn.remove(idx); brain.unbook(idx);           // every spawn, despawn and form change: my hits on the old life are gone
 		if (gens.size() > 5000) gens.clear();
 		gens.merge(idx, 1, Integer::sum);
 		projs.remove(idx);
@@ -575,7 +577,7 @@ public class KillPredictorPlugin extends Plugin
 		if (wsClient != null) { wsClient.unregisterMessage(KpPartyHit.class); wsClient.unregisterMessage(KpPartyHello.class); }
 		party = null; partyFault = null; shared.clear();
 		overlayManager.remove(overlay);
-		brain.clear(); npcs.clear(); coreTracked.clear(); lastXp = -1; resetTickState();
+		brain.clear(); npcs.clear(); bookedOn.clear(); coreTracked.clear(); lastXp = -1; resetTickState();
 		routedXp = -1; tenthsPending = true;
 		if (overlay != null) overlay.markSince.clear();
 	}
@@ -1098,6 +1100,27 @@ public class KillPredictorPlugin extends Plugin
 		return wasDying && dying(old) ? -1 : index;
 	}
 
+	/** Notes for every XP drop, whether a rule reads it or not, which monster its hit will land on (null: not known). See Brain.Due. */
+	private void book(NPC n, Drop d, boolean spec)
+	{
+		int max = n == null ? 0 : maxHp(n);
+		if (max <= 0) { brain.bookedNowhere(d.tick); return; }
+		moved(n.getIndex(), n);
+		bookedOn.put(n.getIndex(), n);
+		int same = 0;
+		for (Drop o : drops) if (o.tick == d.tick) same++;
+		boolean several = spec || in(MULTI_HIT, d.weapon) || in(AOE_WEAPONS, d.weapon) || d.anim == AOE_ANIM || client.getVarpValue(VarPlayerID.DROPCANNON) != 0;
+		brain.booked(n.getIndex(), kindOf(n, max), max, d.delta, styleInput(d, same), several, previousTarget != null && previousTarget != n || earlierTarget != null && earlierTarget != n, d.tick);
+	}
+
+	/** Another NPC object has this number now, even without a despawn: what was booked on the old one goes. */
+	private void moved(int idx, NPC now)
+	{
+		NPC old = bookedOn.get(idx);
+		if (old != null && old != now) { bookedOn.remove(idx); brain.unbook(idx); }
+	}
+	private final Map<Integer, NPC> bookedOn = new HashMap<>();   // NPC index -> the monster my drops were booked on
+
 	private void routeDrops(NPC endTarget)
 	{
 		int tgtEnd = endTarget == null ? -1 : endTarget.getIndex();
@@ -1119,6 +1142,7 @@ public class KillPredictorPlugin extends Plugin
 			// A reused index can point to a different NPC even within one tick.
 			// Relax history only for a confirmed current target and unchanged old lives.
 			boolean sameTarget = d.npc != null && d.npc == endTarget;
+			boolean stale = d.npc != null && (gen(tgt) != d.gen || d.npc.getId() != d.raw || tgt == tgtEnd && !sameTarget);
 			// Returning to a wounded target can hide a heal during projectile flight.
 			NPC fresh = sameTarget && !npcs.containsKey(tgt) && !brain.models.containsKey(tgt)
 				&& endTarget.getHealthRatio() < 0 ? endTarget : null;
@@ -1127,15 +1151,22 @@ public class KillPredictorPlugin extends Plugin
 			String why = silence(league, d.maxed, tgt, tgtEnd, last, prior, spec, multi, magic, magicMaxed,
 				in(AOE_WEAPONS, d.weapon), in(MULTI_HIT, d.weapon), d.anim == AOE_ANIM, !enabledHere());
 			// (item 4): the NPC changed form, died or its index got a new life since the drop: not routed
-			if ((why == null || why.equals("aoe") || why.equals("raid")) && d.npc != null && (gen(tgt) != d.gen || d.npc.getId() != d.raw || (tgt == tgtEnd && !sameTarget))) why = "changed";
+			if ((why == null || why.equals("aoe") || why.equals("raid")) && stale) why = "changed";
 			// (item 2): no Attack/Strength/Defence/Ranged/Magic XP this tick = not my attack (a lamp, a quest)
 			if ((why == null || why.equals("aoe") || why.equals("raid")) && !attackXp(d.tick)) why = "noattack";
 			else if ((why == null || why.equals("aoe") || why.equals("raid")) && hpTick > hpXpFits(d.tick)) why = "xpsize";
 			if (brain.debug) logDrop(d, tgt, tgtEnd, spec, multi, magic, why);
-			if (why != null && !why.equals("aoe") && !why.equals("raid")) { brain.skip(d.delta, d.tick, why, tgt); continue; }
+			if (why != null && !why.equals("aoe") && !why.equals("raid"))
+			{
+				brain.skip(d.delta, d.tick, why, tgt);
+				NPC there = npcs.get(tgt);
+				book(stale || there != null && there != d.npc ? null : d.npc, d, spec);
+				continue;
+			}
 			int max = maxHp(d.npc);
 			replaced(tgt, d.npc);
 			npcs.put(tgt, d.npc);
+			book(d.npc, d, spec);
 			brain.rawIds.put(tgt, d.npc.getId());            // what an id's HP does is kept per raw id
 			brain.hitActor.put(tgt, d.npc);                  // the counted rules' marks stay on this NPC
 			if (brain.clock != null)
@@ -1488,7 +1519,7 @@ public class KillPredictorPlugin extends Plugin
 		if (s == GameState.LOGIN_SCREEN || s == GameState.HOPPING)
 		{
 			if (!tenthsPending) saveTenths();                // before the chain is cleared
-			flush(); brain.clear(); npcs.clear(); coreTracked.clear(); projs.clear(); thralls.clear(); lastXp = -1; resetTickState();
+			flush(); brain.clear(); npcs.clear(); bookedOn.clear(); coreTracked.clear(); projs.clear(); thralls.clear(); lastXp = -1; resetTickState();
 			routedXp = -1; tenthsPending = true;
 			if (party != null) { int tk = client.getTickCount(); ps(() -> party.loading(tk)); party = null; shared.clear(); }
 		}
@@ -1496,7 +1527,7 @@ public class KillPredictorPlugin extends Plugin
 		{
 			// (item 6): XP not routed yet is thrown away: the hidden tenths moved unread, so they start over
 			if (!drops.isEmpty()) brain.skip(drops.get(0).delta, client.getTickCount(), "loading", -1);
-			brain.loading(); npcs.clear(); coreTracked.clear(); projs.clear(); thralls.clear(); drops.clear(); clearTargetHistory(); gens.clear();
+			brain.loading(); npcs.clear(); bookedOn.clear(); coreTracked.clear(); projs.clear(); thralls.clear(); drops.clear(); clearTargetHistory(); gens.clear();
 			if (party != null) { int tk = client.getTickCount(); ps(() -> party.loading(tk)); }   // indexes start over
 		}
 		else if (s == GameState.LOGGED_IN) needSeed = true;   // item 3

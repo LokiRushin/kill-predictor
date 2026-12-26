@@ -1,10 +1,12 @@
 package com.killpredictor;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -345,6 +347,172 @@ final class Brain
 		return partyShowing && healMode != SAFEST;
 	}
 
+	/**
+	 * 1.0.2: what my hits can still do: the damage my XP named and no splat has shown yet. The rest of the Brain keeps a hit "in the air" until one splat on the same monster fits its XP. A melee weapon
+	 * that hits twice per attack and is not on our lists never fits (its XP names the sum, the splats show the parts), nor does a hit whose XP was put on the wrong monster around a switch. DEAD then
+	 * came on hits that had landed. The sign for it: splats of mine come where a melee hit is due and none of them fits its XP, or a hit booked here shows on another monster. From then on a DEAD on this
+	 * monster needs damage that can still land. A melee attack shows in the tick after its XP, its last part a tick later at most (MELEE_TICKS), every other hit may take PENDING_TICKS. The check only
+	 * ever holds a DEAD back.
+	 */
+	static final class Due
+	{
+		final int kind, max;
+		final ArrayDeque<int[]> hits = new ArrayDeque<>();   // my XP drops put on it: {tick, least damage, most damage, 1 = surely one melee attack, 2 = may show on several monsters or in several splats, 0 = other; the most damage on ANY monster if my target had just changed: it may be a hit on the old one}
+		final List<Integer> own = new ArrayList<>();         // my splats on it in tick `at`
+		int at = Integer.MIN_VALUE, dmg;                     // the tick of its last splat; all damage seen on it
+		boolean sign, others, held, was;                      // the sign; damage that was not mine; held: a DEAD would rest on landed hits, as the last tick ended; was: one is held back
+		Due(int kind, int max) { this.kind = kind; this.max = max; }
+
+		/**
+		 * My splats of the tick that is over. A melee hit takes the one that fits its XP. If none does, that is the sign: the small ones are its parts, and what they leave of it can still land.
+		 * After that a splat that fits a shot of mine says it has landed. What nothing booked here explains stays in own.
+		 */
+		void match(int tick)
+		{
+			List<int[]> done = new ArrayList<>();
+			for (int[] h : hits)
+			{
+				if (h[3] != 1 || h[0] >= tick) continue;
+				Integer fit = null;
+				int sum = 0, top = h[2];
+				for (Integer x : own)
+				{
+					if (h[1] <= x && x <= top) { fit = x; break; }
+					if (x < h[1]) sum += x;
+				}
+				if (fit != null) { own.remove(fit); done.add(h); continue; }
+				if (sum == 0) continue;                        // nothing of it yet
+				sign = true;
+				own.removeIf(x -> x <= top);
+				if (sum >= h[1]) done.add(h); else { h[1] -= sum; h[2] -= sum; }
+			}
+			hits.removeAll(done);
+			own.removeIf(x -> x > THRALL_MAX && shot(x, tick));    // smaller ones may be a thrall's
+		}
+
+		private boolean shot(int x, int tick)
+		{
+			for (int[] h : hits) if (h[3] != 1 && h[0] < tick && h[1] <= x && x <= h[2]) return hits.remove(h);
+			return false;
+		}
+
+		/** Splats of mine on another monster that nothing booked there explains: a hit booked here that they show, in one or as the parts of a melee attack, landed there. */
+		void elsewhere(List<Integer> loose, int tick)
+		{
+			List<int[]> done = new ArrayList<>();
+			for (int[] h : hits)
+			{
+				if (h[3] == 2 || tick - h[0] < (h[3] == 1 ? 1 : SHOT_TICKS)) continue;
+				Integer fit = null;
+				int sum = 0;
+				for (Integer x : loose) { if (x > THRALL_MAX && h[1] <= x && x <= h[2]) { fit = x; break; } sum += x; }
+				if (fit != null) loose.remove(fit);
+				else if (h[3] == 1 && sum > THRALL_MAX && h[1] <= sum && sum <= h[2]) loose.clear();
+				else continue;
+				done.add(h);
+			}
+			if (hits.removeAll(done)) sign = true;
+		}
+	}
+	static final int MELEE_TICKS = 2, SHOT_TICKS = 2;       // a shot or spell shows 2 ticks after its XP at the earliest
+	private final Map<Integer, Due> dues = new HashMap<>();
+	private int settled = Integer.MIN_VALUE, astray = Integer.MIN_VALUE;   // the last tick whose splats are all in; the last XP drop of mine without a monster
+
+	private Due due(int idx, int kind, int maxHp)
+	{
+		Due d = dues.get(idx);
+		if (d != null && d.kind == kind) return d;
+		if (maxHp <= 0) return null;
+		if (dues.size() >= 1000) dues.clear();
+		dues.put(idx, d = new Due(kind, maxHp));
+		return d;
+	}
+
+	/** Surely a melee attack: melee XP, no Ranged or Magic XP, a melee style. Without combat XP (a skill at 200M, a lamp) nothing is known: then it may fly. */
+	private static boolean melee(StyleXp.Input in)
+	{
+		if (in == null || in.maxed || in.deltas[StyleXp.RNG] != 0 || in.deltas[StyleXp.MAG] != 0) return false;
+		if (in.deltas[StyleXp.ATT] <= 0 && in.deltas[StyleXp.STR] <= 0 && in.deltas[StyleXp.DEF] <= 0) return false;
+		return in.split == StyleXp.Split.ACCURATE || in.split == StyleXp.Split.AGGRESSIVE || in.split == StyleXp.Split.DEFENSIVE || in.split == StyleXp.Split.CONTROLLED;
+	}
+
+	/** An XP drop of mine came while I faced nothing: that hit may land anywhere. */
+	void bookedNowhere(int tick) { astray = tick; }
+
+	/** The monster on this number is another one now. */
+	void unbook(int idx) { dues.remove(idx); }
+
+	/** An XP drop of mine was put on this monster, whether a rule reads it or not. several: an attack that may show more than one splat, as far as we know. */
+	void booked(int idx, int kind, int maxHp, int delta, StyleXp.Input in, boolean several, boolean unsure, int tick)
+	{
+		Due d = due(idx, kind, maxHp);
+		if (d == null || delta <= 0) return;
+		long mod = Math.max(1, bonusFor(kind));
+		// the game rounds a hit's XP down to a tenth, two hits of one attack lose up to two
+		int hi = (int) Math.min(Decoder.MAX_D, ((10L * delta + 12) * 3000 - 1) / (40 * mod)), lo = (int) Math.max(1, (10L * delta - 9) * 3000 / (40 * mod));
+		StyleXp.Reading r = in == null ? null : StyleXp.read(in, (int) mod);
+		if (r != null && r.ok != null && !r.wiki && r.hi >= r.lo) { hi = Math.min(hi, r.hi); lo = Math.min(r.lo, hi); }
+		d.hits.add(new int[]{tick, lo, several ? hi + 3 : hi, several ? 2 : melee(in) ? 1 : 0, !unsure ? 0 : (int) Math.min(Decoder.MAX_D, ((10L * delta + 12) * 3000 - 1) / 40000)});
+	}
+
+	/** A splat on a monster, before anything else looks at it. */
+	private void dueSplat(int idx, int kind, int maxHp, int type, int amount, boolean mine, int tick)
+	{
+		if (amount <= 0 || !Hits.isDamage(type)) return;
+		Due d = due(idx, kind, maxHp);
+		if (d == null) return;
+		if (d.at != tick) { Model m = models.get(idx); d.held = m != null && m.npcId == kind && open(d) && uncovered(d, m); d.at = tick; d.own.clear(); }
+		d.dmg += amount;
+		if (!mine || !Hits.isMyHitType(type)) d.others = true;
+		else if (!expected(idx, amount, tick)) d.own.add(amount);
+	}
+
+	/** The recoil, Vengeance or thrall splat that is due on it now: no hit of mine. */
+	private boolean expected(int idx, int amount, int tick)
+	{
+		for (int[] x : reflects) if (x[0] == tick && x[1] == amount) return true;
+		ArrayDeque<int[]> w = thrallWins.get(idx);
+		if (w != null && amount <= THRALL_MAX) for (int[] x : w) if (x[0] <= tick && tick <= x[1]) return true;
+		return false;
+	}
+
+	/** All splats of this tick are in: what had to land has landed. */
+	private void settle(int tick)
+	{
+		settled = tick;
+		boolean many = false;                                // an attack that may show anywhere is on its way
+		for (Due d : dues.values())
+		{
+			d.hits.removeIf(h -> h[0] > tick);
+			if (d.at == tick) d.match(tick); else d.own.clear();
+			for (int[] h : d.hits) many |= h[3] == 2 && h[0] < tick;
+		}
+		for (Due d : dues.values()) if (!many && !d.own.isEmpty()) for (Due e : dues.values()) if (e != d && !e.hits.isEmpty()) e.elsewhere(d.own, tick);
+		for (Due d : dues.values()) d.hits.removeIf(h -> tick - h[0] >= (h[3] == 1 ? MELEE_TICKS : PENDING_TICKS + 1));
+	}
+
+	/** What was booked here and can still land, an attack of mine that may hit several monsters, and the recoil or thrall splat I know is coming. A hit booked elsewhere is no reason to bring a DEAD back. */
+	private boolean uncovered(Due d, Model m)
+	{
+		int air = 0;
+		for (Due x : dues.values()) for (int[] h : x.hits) air += x == d || h[3] == 2 ? h[2] : d.was ? 0 : h[4];
+		for (int[] x : reflects) if (x[0] > settled) air += x[1];
+		ArrayDeque<int[]> w = thrallWins.get(m.idx);
+		if (w != null) for (int[] x : w) if (x[1] > settled) { air += THRALL_MAX; break; }
+		return air < Math.min(m.hp, d.max - d.dmg);
+	}
+
+	/** Asked only after the sign and on a monster nobody else damaged. */
+	private boolean open(Due d) { return d.sign && !d.others && (astray == Integer.MIN_VALUE || now - astray > PENDING_TICKS); }
+
+	/** Does a DEAD on it rest on a hit that has landed? While a tick's splats still come in, what the last tick said holds. */
+	boolean landed(Model m)
+	{
+		Due d = m == null ? null : dues.get(m.idx);
+		if (d == null || d.kind != m.npcId) return false;
+		return d.at > settled ? d.held : open(d) && uncovered(d, m);
+	}
+
 	boolean coreDead(int idx, Model m)
 	{
 		if (coreMode != healMode) return false;        // release review: a level change voids the verdicts at once
@@ -414,7 +582,7 @@ final class Brain
 	/** A loading screen: the plugin forgets the models without despawns (and the healing clock its carry chains). */
 	void loading()
 	{
-		models.clear();
+		models.clear(); dues.clear();
 		rawIds.clear(); thrallWins.clear(); reflects.clear();   // (item 6): per-scene index state
 		core.loading(); coreInfo.clear(); hitActor.clear();      //
 		clk(() -> clock.loading());
@@ -532,6 +700,7 @@ final class Brain
 	void remove(int idx, int tick)
 	{
 		Model m = models.remove(idx);
+		dues.remove(idx);                                // whatever was booked on it goes with it
 		rawIds.remove(idx);
 		hitActor.remove(idx);                                     //
 		thrallWins.remove(idx);
@@ -553,7 +722,7 @@ final class Brain
 	{
 		String keep = saveProgress();
 		clk(() -> { for (Model m : models.values()) clock.gone(m, m.idx, now); clock.session(); });
-		models.clear(); learners.clear(); learnFrom.clear(); checks.clear(); learned.clear(); resetChain(); rawIds.clear();
+		models.clear(); dues.clear(); settled = astray = Integer.MIN_VALUE; learners.clear(); learnFrom.clear(); checks.clear(); learned.clear(); resetChain(); rawIds.clear();
 		core.loading(); coreInfo.clear(); hitActor.clear();      //
 		thrallWins.clear(); reflects.clear();
 		// (fixes): the tick count may start over (a new session): a model made before the first tick()
@@ -865,6 +1034,7 @@ final class Brain
 	/** ratio, scale: the health bar as the splat came (detail log only). */
 	void splat(int idx, int npcId, int maxHp, int startHp, int type, int amount, boolean mineIn, int tick, int ratio, int scale)
 	{
+		dueSplat(idx, npcId, maxHp, type, amount, mineIn, tick);
 		boolean mine = mineIn;
 		now = Math.max(now, tick);
 		Model m = model(idx, npcId, maxHp, startHp);
@@ -1168,6 +1338,7 @@ final class Brain
 	void tick(int now)
 	{
 		this.now = now;
+		settle(now);
 		for (Model m : models.values())
 		{
 			// a killing-blow verdict that got no health bar at the end of its tick: held, as when it lived 
@@ -1187,6 +1358,7 @@ final class Brain
 			for (Pending x : m.pend) if (x.multi && x.got > 0 && x.left > 0) x.sawSmaller = true;
 		}
 		audit();
+		for (Map.Entry<Integer, Due> e : dues.entrySet()) { Model m = models.get(e.getKey()); e.getValue().was = m != null && m.showing && landed(m); }
 	}
 
 	private void expire(Model m, Pending p, int tick)
@@ -1764,6 +1936,7 @@ final class Brain
 	boolean predictedDead(int idx)
 	{
 		Model m = models.get(idx);
+		if (landed(m)) return false;                   // only what is shown: the marks the plugin judges itself by stay as they were
 		if (coreDead(idx, m)) return true;             // Safest = the proven core (every level marks with it)
 		if (m == null || !markable(m) || healMode == SAFEST && !countedSafest || !boundOk(idx) || raidOnlyCore) return false;
 		if (healMode != SAFEST && coreVeto(idx)) return false;   // the core is sure it survives: no looser mark
