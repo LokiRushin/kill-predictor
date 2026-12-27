@@ -445,7 +445,8 @@ public class KillPredictorPlugin extends Plugin
 	static final int REGEN_DEFAULT = 100;
 	static final String KEY_SAFE = "safebad";
 	private static final String[] SCALING = {"the nightmare", "nex", "the hueycoatl", "eldric the ice king", "branda the fire queen", "zalcano"};
-	private static final Set<Integer> RAID_IDS = new HashSet<>(Arrays.asList(8339,8340,8341,8359,8360,8361,8362,8363,8364,8365,8370,14707,14708,14709,16640,16641,16659,16660,16661,16662,16663,16667,16684,16687));
+	private static final Set<Integer> RAID_IDS = new HashSet<>(Arrays.asList(8339,8340,8341,8359,8360,8361,8362,8363,8364,8365,8370,14707,14708,14709,16640,16641,16659,16660,16661,16662,16663,16667,16684,16687,
+		16643,16644,16645,16646,16647,16648,16650,16652,16653,16665,16673,16674,16675,16676,16677));   // the rest of the Fractured Archive
 	private final Map<NPC, Boolean> coreTracked = new LinkedHashMap<>();
 	private String lastSafe = "";
 	private int coreHudNpc = -1, coreHudHp = -1, coreHudMax = -1;
