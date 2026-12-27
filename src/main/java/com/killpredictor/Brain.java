@@ -266,7 +266,7 @@ final class Brain
 		core.bar(a, ratio, scale, dying);
 	}
 
-	void coreDespawn(Object a) { core.despawn(a); coreInfo.remove(a); }
+	void coreDespawn(Object a) { core.despawn(a); coreInfo.remove(a); faced.remove(a); }
 
 	/** The tick's batch; then lives whose worlds ran out or whose HUD max differs decertify their raw id. */
 	private int coreMode = -1;
@@ -282,6 +282,7 @@ final class Brain
 			int[] in = coreInfo.get(L.actor);
 			if (in != null && safeBad.add(in[0]))
 			{
+				if (!L.broken.equals("hudmax") && !L.said) outHealed.add(in[0]);     // after a DEAD of its own it was wrong, whatever the reason
 				onSafeBad.run();
 				if (debug) log.debug("KPDBG safe-decert raw={} why={} t={}", in[0], L.broken, tick);
 			}
@@ -343,6 +344,8 @@ final class Brain
 	boolean shown(int idx, boolean partyShowing)
 	{
 		if (raidOnlyCore) return false;                   // recheck a detected raid shows no DEAD, tint or party mark
+		Model bm = models.get(idx);
+		if (bm != null && extra() && barAlive(bm)) return false;     // only what is shown
 		if (predictedDead(idx)) return true;
 		return partyShowing && healMode != SAFEST;
 	}
@@ -389,6 +392,9 @@ final class Brain
 			hits.removeAll(done);
 			own.removeIf(x -> x > THRALL_MAX && shot(x, tick));    // smaller ones may be a thrall's
 		}
+
+		/** Can a killing splat of x be one of these hits? It shows only the HP that was left, or 1 more than its XP named if the monster regained 1 HP in flight. */
+		boolean nearly(int x) { for (int[] h : hits) if (x <= h[2] + KILL_REGEN && (h[1] <= x || dmg >= max)) return true; return false; }
 
 		private boolean shot(int x, int tick)
 		{
@@ -487,6 +493,7 @@ final class Brain
 			if (d.at == tick) d.match(tick); else d.own.clear();
 			for (int[] h : d.hits) many |= h[3] == 2 && h[0] < tick;
 		}
+		if (!many && (astray == Integer.MIN_VALUE || tick - astray > PENDING_TICKS)) for (Due d : dues.values()) for (int v : d.own) if (v > THRALL_MAX && !d.nearly(v)) wrongAt = tick;
 		for (Due d : dues.values()) if (!many && !d.own.isEmpty()) for (Due e : dues.values()) if (e != d && !e.hits.isEmpty()) e.elsewhere(d.own, tick);
 		for (Due d : dues.values()) d.hits.removeIf(h -> tick - h[0] >= (h[3] == 1 ? MELEE_TICKS : PENDING_TICKS + 1));
 	}
@@ -577,23 +584,41 @@ final class Brain
 	}
 
 	/** HealClock mode: a monster came into view (a respawn when it went away at most HealClock.RESPAWN_GAP ticks before). */
-	void spawned(int idx, int tick) { clk(() -> clock.spawned(idx, tick)); }
+	void spawned(int idx, int tick) { before.remove(idx); clk(() -> clock.spawned(idx, tick)); }
 
 	/** A loading screen: the plugin forgets the models without despawns (and the healing clock its carry chains). */
 	void loading()
 	{
-		models.clear(); dues.clear();
+		models.clear(); dues.clear(); before.clear();
 		rawIds.clear(); thrallWins.clear(); reflects.clear();   // (item 6): per-scene index state
-		core.loading(); coreInfo.clear(); hitActor.clear();      //
+		risen.clear();
+		core.loading(); coreInfo.clear(); hitActor.clear(); faced.clear();
 		clk(() -> clock.loading());
 	}
+
+	// PHASES: a monster that was at 0 HP, changed its form and was hurt again lives on there (Hopeless Creature, Koschei, Kolodion): no DEAD on that form any more this session
+	private final Map<Integer, Integer> risen = new HashMap<>();   // its number -> the form that went to 0
+	private final java.util.Set<Integer> phases = new java.util.HashSet<>();
 
 	/** The NPC changed form or phase: it starts over (carry: its chain breaks, the new form is another monster). */
 	void changed(int idx)
 	{
-		for (Map.Entry<Object, int[]> e : coreInfo.entrySet()) if (e.getValue()[2] == idx) core.changed(e.getKey());   //
+		Model was = models.get(idx);
+		for (Map.Entry<Object, int[]> e : coreInfo.entrySet()) if (e.getValue()[2] == idx) core.changed(e.getKey());
 		clk(() -> clock.breakChain(idx, "changed"));
 		remove(idx);
+		if (was != null && (was.deadSeen || was.zeroBar)) risen.put(idx, was.raw);
+	}
+
+	/**
+	 * a monster I do not fight changed form (sand crabs rise from the rocks, shadows become shades). Its healing clock runs on: 2,157 of 2,157 recorded crab lives keep one exact clock over
+	 * forms and deaths. A chain links only to a life of the same form as its last kill, at that type's usual return, so nothing else passes.
+	 */
+	void formed(int idx)
+	{
+		if (models.containsKey(idx) || !extra()) { changed(idx); return; }
+		for (Map.Entry<Object, int[]> e : coreInfo.entrySet()) if (e.getValue()[2] == idx) core.changed(e.getKey());
+		dues.remove(idx); rawIds.remove(idx); hitActor.remove(idx); thrallWins.remove(idx);
 	}
 
 	int bonusFor(int npcId)
@@ -620,6 +645,502 @@ final class Brain
 		if (learned.containsKey(npcId) || inTable(npcId)) return new int[]{TRUST_MATCHES, TRUST_DAMAGE, PROOFS};
 		if (small.contains(npcId)) return new int[]{SMALL_MATCHES, 0, 0};
 		return new int[]{GUESS_MATCHES, GUESS_DAMAGE, PROOFS};
+	}
+
+	/*
+	 * EARLY DEAD (Balanced). 1.0.1 proves a type's XP bonus with its own certificate first and shows nothing before. Here a type may show a DEAD earlier, by a rule of its own beside 1.0.1's:
+	 *   bonus      proven by the player's own hits: 4 hits whose damage the XP named, 40 damage, no miss, and every neighbouring bonus ruled out by two separate hits. A HIGHER one by either kind of XP: XP that is not
+	 *              damage can only make a bonus look higher, so it cannot fake that. A LOWER one only by both kinds.
+	 *   type       in the table, or listed by the Wiki at 0% with stats that give 0% by Jagex's formula (ZEROS). A listed 0% cannot be lower: only the higher ones are left to rule out. The first contradiction ends it.
+	 *   HP         by count: all damage seen, plus 1 HP per 50 ticks at the worst moment, and no healing clock of 5 to 100 ticks that fits all that was seen may save it with more than 0.1% chance.
+	 *   hits       every hit counted must be booked on this monster, not have shown yet, and name no more than it had left; not while I faced another living monster in the last 16 ticks, and not for 8 ticks after a splat of
+	 *              mine came that no XP booked on its monster explains (then one of my hits is booked on the wrong monster).
+	 * The same count also answers where 1.0.1's core gave up on a proven type (a blowpipe makes too many possible worlds), with the core's own assumption of 1 HP per 100 ticks and the same doubt.
+	 * A mistake stops it for that id for good (saved); 1.0.1's marks, trust and judgement never see it.
+	 */
+	static final int SOFT = 50, FACED = 16, AHEAD = 3, DOUBT = 1;      // ticks per HP; ticks; ticks until my last hit lands, at most; tenths of a percent
+	static final int[] STEPS = {25, 50, 75, -DOWN_STEP};
+	static final java.util.BitSet ZERO = zeros(BonusTable.ZEROS);
+	final Map<Integer, Boolean> zeroKinds = new HashMap<>();
+	final java.util.Set<Integer> zeroOff = new java.util.HashSet<>(), earlyOff = new java.util.HashSet<>();   // kinds whose 0% was contradicted; raw ids that show no early DEAD any more (saved)
+	final Map<Integer, Proof> proofs = new HashMap<>();
+	final Map<String, Integer> earlyStops = new java.util.TreeMap<>();   // reports only
+	Runnable onStop = () -> { };
+	int nCounted, nDoubt;
+
+	static java.util.BitSet zeros(String s)
+	{
+		java.util.BitSet b = new java.util.BitSet();
+		for (String r : s.split(";"))
+		{
+			if (r.isEmpty()) continue;
+			int i = r.indexOf('-');
+			b.set(Integer.parseInt(i < 0 ? r : r.substring(0, i)), Integer.parseInt(r.substring(i + 1)) + 1);
+		}
+		return b;
+	}
+
+	/** A monster of this kind is in view: listed at 0%? One look-alike that is not ends it for the kind. */
+	void seesZero(int raw, int kind) { zeroKinds.merge(kind, ZERO.get(raw), Boolean::logicalAnd); }
+
+	boolean zero(int kind) { return zeroKinds.getOrDefault(kind, false) && !zeroOff.contains(kind) && !inTable(kind) && !noPredict(kind) && !learned.containsKey(kind); }
+
+	void zeroEnds(int kind)
+	{
+		if (!zero(kind) || !zeroOff.add(kind)) return;
+		for (Model m : models.values()) if (m.npcId == kind) earlyStop(m.raw, "zero");
+	}
+
+	private void mislead(int raw) { if (misled.size() < 2000 && misled.add(raw)) onStop.run(); }
+
+	void earlyStop(int raw, String why)
+	{
+		if (earlyOff.size() >= 2000 || !earlyOff.add(raw)) return;
+		earlyStops.merge(why, 1, Integer::sum);
+		onStop.run();
+		if (debug) log.debug("KPDBG early-stop raw={} why={} t={}", raw, why, now);
+	}
+
+	/** What a type's hits proved about its bonus. of = the checks they belong to; the masks = the hidden tenths that still explain the run of hits, per step (the last one: the bonus itself), for Hitpoints XP and per combat skill. */
+	static final class Proof
+	{
+		final int mod; int[] of; int seq = Integer.MIN_VALUE, hits, dmg, lessHp, lessSt; boolean bad;      // bad: the bonus itself did not explain a hit
+		final int[] more = new int[3], hp = new int[STEPS.length + 1], at = new int[5];
+		final int[][] skill = new int[5][];
+		Proof(int mod) { this.mod = mod; }
+
+		/** The tenths after a hit of t tenths that showed delta whole XP. */
+		static int left(int mask, int delta, int t)
+		{
+			int n = 0;
+			for (int f = 0; f < 10; f++) if ((mask >> f & 1) != 0 && (f + t) / 10 == delta) n |= 1 << (f + t) % 10;
+			return n;
+		}
+
+		/** One combat skill's XP: which steps does its run of hits rule out? num / den: tenths per damage. */
+		void style(int s, int delta, int d, int num, int den, boolean[] out)
+		{
+			int own = STEPS.length;
+			if (skill[s] == null) skill[s] = new int[own + 1];
+			int[] k = skill[s];
+			if (at[s] != seq - 1 || left(k[own], delta, StyleXp.tenthsOf(d, num, den, mod)) == 0) Arrays.fill(k, Decoder.ALL);      // the first of a run, or XP of something else came in between
+			at[s] = seq;
+			for (int i = 0; i <= own; i++)
+			{
+				k[i] = left(k[i], delta, StyleXp.tenthsOf(d, num, den, mod + (i < own ? STEPS[i] : 0)));
+				if (k[i] == 0) { if (i < own) out[i] = true; k[i] = Decoder.ALL; }
+			}
+		}
+	}
+
+	/** A hit of mine has landed, its damage is known. */
+	private void proof(Model m, Pending p, int actual)
+	{
+		int kind = m.npcId, own = STEPS.length;
+		if (p.multi || !inTable(kind) && !zero(kind) || learned.containsKey(kind)) return;
+		if (p.ran) { proofs.remove(kind); return; }             // judged again: what was counted may be wrong
+		p.ran = true;
+		int[] c = checks.get(kind);
+		Proof r = proofs.get(kind);
+		if (r == null || r.mod != p.mod || r.of != null && r.of != c) proofs.put(kind, r = new Proof(p.mod));
+		r.of = c;
+		if (p.voided || p.mod != bonusFor(kind) || !clean(m, p) || actual < p.amount || actual > p.hi) { r.seq = Integer.MIN_VALUE; return; }   // its damage is not known for sure
+		if (p.seq != r.seq + 1) Arrays.fill(r.hp, Decoder.ALL);     // another drop came between: the tenths are unknown again
+		r.seq = p.seq;
+		StyleXp.Reading s = p.sec == null ? null : StyleXp.read(p.sec, p.mod);
+		boolean read = s != null && s.ok != null && !s.wiki;
+		if (Proof.left(r.hp[own], p.delta, Hits.tenths(actual, p.mod)) == 0 || s != null && "nofit".equals(s.why) || read && !s.allows(actual)) { r.bad = true; zeroEnds(kind); return; }
+		if (p.amount == p.hi) { r.hits++; r.dmg += actual; }
+		boolean[] byHp = new boolean[own], by = new boolean[own];
+		for (int i = 0; i <= own; i++)
+		{
+			r.hp[i] = Proof.left(r.hp[i], p.delta, Hits.tenths(actual, p.mod + (i < own ? STEPS[i] : 0)));
+			if (r.hp[i] == 0) { byHp[i] = by[i] = true; r.hp[i] = Decoder.ALL; }
+		}
+		if (read) for (int[] rd : p.sec.split.reads) r.style(rd[0], p.sec.deltas[rd[0]], actual, rd[1], rd[2], by);
+		if (m.hp > 0) for (int i = 0; i < 3; i++) if (by[i]) r.more[i]++;          // not a killing hit: it may show 1 HP that came back in flight
+		if (byHp[3]) r.lessHp++;
+		StyleXp.Reading o = read ? StyleXp.read(p.sec, p.mod - DOWN_STEP) : null;
+		if (o != null && (o.why == null || o.why.equals("nofit")) && !o.allows(actual)) r.lessSt++;
+	}
+
+	/** XP bonuses measured on public recordings (own count, id=permille). Only the added DEADs use them, and only while none of my hits contradicts them. */
+	static final Map<Integer, Integer> MEASURED = new HashMap<>();
+	static
+	{
+		for (String e : ("105=1000;486=1000;8611=1025;417=1000;956=1000;487=1000;7251=1025;7252=1025;1277=1000;2841=1000;7244=1000;2096=1000;419=1000;2082=1000;936=1000;7259=1000;7245=1000;110=1000;2083=100" +
+		"0;2095=1000;2843=1000;429=1000;7664=1000;7277=1000;7260=1000;430=1000;3286=1000;937=1000;4184=1000;289=1000;2081=1000;433=1000;2007=1000;940=1000;2006=1000;2005=1000;7257=1000;464=" +
+		"1000;2008=1000;2032=1000;7656=1000;10722=1000;442=1000;434=1000;438=1000;2093=1000;435=1000;410=1000;441=1000;938=1000;2091=1000;423=1000;436=1000;10374=1000;3289=1000;3292=1000;20" +
+		"31=1000;14779=875;270=1025;2834=1000;2018=1000;792=1025;791=1025;440=1000;2089=1000;2838=1000;939=1000;7247=1000;265=1000;2090=1000;2101=1000;2840=1000;6=1000;4185=1000;7657=1000;1" +
+		"0435=1000;267=1000;3=1000;11949=1000;2466=1000;5=1000;421=1000;3288=1000;5874=1000;2085=1000;6762=1000;3024=1000;10376=1000;428=1000;6795=1000;268=1000;2519=1000;4813=1000;439=1000" +
+		";2102=1000;2088=1000;11582=1000;2453=1000;437=1000;7=1000;2517=1000;2=1000;3287=1000;941=1000;7261=1000;109=1000;2092=1000;3237=1000;2030=1000;2087=1000;266=1000;3050=1000;2842=100" +
+		"0;2103=1000;955=1000;2464=1000;2593=1000;2518=1000;2025=1000;2099=1000;2602=1000;7248=1000;2080=1000;2454=1000;4=1000;3049=1000;5935=1000;2601=1000;2078=1000;411=1000;11911=1000;72" +
+		"65=1000;242=1000;2027=1000;2098=1000;2467=1000;11917=1000;427=1000;2079=1000;4501=1000;7206=1000;11943=1000;2026=1000;7246=1000;2465=1000;3269=1000;70=1000;537=1000;11916=1000;2606" +
+		"=1000;11946=1000;2595=1000;2100=1000;7397=1000;1872=1000;2919=1050;241=1000;2599=1000;2611=1000;2140=1000;3271=1000;3234=1000;1276=1000;2597=1000;73=1000;7399=1000;5877=1000;2608=1" +
+		"000;7262=1000;2139=1000;11581=1000;11912=1000;2086=1000;406=1000;2028=1000;3020=1000;10718=1000;10397=1025;2604=1000;1024=1000;88=1000;89=1000;263=1000;2141=1000;7402=1000;87=1000;" +
+		"90=1000;10720=1000;7268=1000;2463=1000;2137=1000;789=1025;13815=1050;2468=1000;2609=1000;86=1000;243=1000;").split(";")) { int i = e.indexOf('='); MEASURED.put(Integer.valueOf(e.substring(0, i)), Integer.valueOf(e.substring(i + 1))); }
+	}
+	private final java.util.Set<Integer> measured = new java.util.HashSet<>();
+
+	void seesBonus(int raw, int kind)
+	{
+		Integer b = MEASURED.get(raw);
+		if (b != null && b == bonusFor(kind)) measured.add(kind); else measured.remove(kind);
+	}
+
+	boolean proven(int kind)
+	{
+		int[] seen = checks.get(kind);
+		Proof mine = proofs.get(kind);
+		if (measured.contains(kind) && (seen == null || seen[1] == 0) && (mine == null || !mine.bad) && !learned.containsKey(kind)) return true;
+		Proof r = proofs.get(kind);
+		int[] c = checks.get(kind);
+		boolean zero = zero(kind);
+		if (r == null || r.bad || c == null || r.of != c || c[1] != 0 || r.mod != bonusFor(kind) || learned.containsKey(kind) || !zero && !inTable(kind)) return false;
+		if ((c[0] < TRUST_MATCHES || c[2] < TRUST_DAMAGE) && (r.hits < TRUST_MATCHES || r.dmg < TRUST_DAMAGE)) return false;
+		for (int n : r.more) if (n < PROOFS) return false;
+		return zero || r.lessHp >= PROOFS && r.lessSt >= PROOFS;
+	}
+
+	/** how well each healing clock (1 HP every 5 .. 100 ticks) explains the finished kills of one raw id (log). */
+	static final class Regains
+	{
+		static final int FASTEST = 5, CLOCKS = QUIET_PERIOD - FASTEST + 1;
+		final int max; final double[] fit = new double[CLOCKS];
+		Regains(int max) { this.max = max; }
+
+		/** k regains in n ticks: a clock of p gives n / p of them, or one more. */
+		void add(int k, int n)
+		{
+			for (int i = 0; i < CLOCKS; i++)
+			{
+				int p = FASTEST + i, q = n / p, rest = n % p;
+				fit[i] += Math.log(Math.max(1e-3, k == q ? (double) (p - rest) / p : k == q + 1 ? (double) rest / p : 0));
+			}
+		}
+	}
+	final Map<Integer, Regains> regains = new HashMap<>();
+
+	private Regains regainsOf(Model m)
+	{
+		if (regains.size() >= 1000) regains.clear();
+		Regains g = regains.get(m.raw);
+		if (g == null || g.max != m.maxHp) regains.put(m.raw, g = new Regains(m.maxHp));
+		return g;
+	}
+
+	/** Healing clocks measured in public recordings: the monster's exact name:ticks per HP. A name whose measured ids disagree is left out (skeleton, guard). */
+	static final String CLOCKS =
+		"aberrant spectre:5,abhorrent spectre:5,al kharid warrior:100,animated mithril armour:100,ankou:100,baby black dragon:20,baby blue dragon:20,baby red dragon:20,banshee:5,barbarian:100,basilisk:100,battle mage:100,big frog:100,big wolf:50,black demon:20,bloodveld:100,blue dragon:20,bronze dragon:20,cave crawler:5,chaos druid:100,cockatrice:100,crocodile:50,cyclops:100,dad:10,dagannoth:20,dust devil:100,earth warrior:100,fire giant:100,ghoul:90,giant bat:100,greater demon:20,green dragon:20,grizzly bear:100,harpie bug swarm:100,hellhound:50,hill giant:100,hobgoblin:100,ice giant:100,ice spider:100,ice warrior:100,icefiend:100,insatiable bloodveld:100,iorwerth archer:20,iorwerth warrior:20,iron dragon:20,jelly:100,kalphite worker:100,kurask:5,leech:100,lesser demon:20,minotaur:50,mithril dragon:20,moss giant:100,mountain troll:50,nezikchened:20,ogre:100,otherworldly being:100,possessed pickaxe:100,pyrefiend:100,pyrelord:100,rockslug:100,sand crab:100,scorpion:50,clock wyrm:5,sourhog:100,spiked turoth:5,suqah:50,turoth:100,warped jelly:100,werewolf:100,white knight:100,wolf:50,wyrm:100,zulrah:5";
+	static final int SLACK = 2;                        // a measured clock may run this many ticks faster than its number
+	static final Map<String, Integer> CLOCKED = clocks(CLOCKS);
+	final Map<Integer, Integer> clockAt = new HashMap<>();                                          // raw id -> ticks per HP, for monsters seen
+	final java.util.Set<Integer> misled = new java.util.TreeSet<>();                                // ids that outlived a DEAD of an added rule: none of them speaks for it again (saved with the stops)
+	final java.util.Set<Integer> clockOff = new java.util.HashSet<>();                              // ids that did not keep to their clock (saved with the stops)
+
+	static Map<String, Integer> clocks(String s)
+	{
+		Map<String, Integer> m = new HashMap<>();
+		for (String c : s.split(",")) { int i = c.indexOf(':'); if (i > 0) m.put(c.substring(0, i), Integer.parseInt(c.substring(i + 1))); }
+		return m;
+	}
+
+	void seesClock(int raw, String name)
+	{
+		Integer k = name == null ? null : CLOCKED.get(name.toLowerCase(java.util.Locale.ROOT).replace('\u00a0', ' '));
+		if (k == null) k = CLOCKED.get("all");
+		if (k != null) clockAt.put(raw, k);
+	}
+
+	int clockOf(int raw)
+	{
+		return clockOff.contains(raw) ? 0 : clockAt.getOrDefault(raw, 0);
+	}
+
+	void clockEnds(int raw, String why)
+	{
+		if (clockOff.size() >= 2000 || !clockOff.add(raw)) return;
+		earlyStops.merge("clock " + why, 1, Integer::sum);
+		onStop.run();
+		if (debug) log.debug("KPDBG clock-off raw={} why={} t={}", raw, why, now);
+	}
+
+	/** Its clock is known, the position is not. Does one that fits every bar and the XP leave it alive when my last hit lands? */
+	private boolean mayLive(Model m, int k)
+	{
+		if (!m.fresh) return true;
+		int sum = 0, end = now;
+		for (Pending p : m.pend)
+		{
+			sum += p.left;
+			end = Math.max(end, landsAt(p));
+		}
+		int spare = sum - m.hp0();
+		if (spare < 0) return true;
+		if (m.t0 < 0) return false;                       // at full HP until my first hit lands
+		boolean any = false;
+		for (int p = Math.max(1, k - SLACK); p <= k; p++)
+			for (int ph = 0; ph < p; ph++)
+			{
+				int from = Math.floorDiv(m.t0 - 1 - ph, p);
+				boolean fits = true;
+				for (int[] o : m.paid) fits &= Math.floorDiv(o[0] - ph, p) - from >= o[1];
+				for (int[] o : m.back)
+				{
+					int n = Math.floorDiv(o[0] - ph, p) - from;
+					if (n < o[1] || n - 1 > o[2] && o[2] < m.firstDmg) { fits = false; break; }      // the tick of the first wound may count or not; back at full HP it may have let regains go by
+				}
+				if (!fits) continue;
+				any = true;
+				if (Math.floorDiv(end - ph, p) - from > spare) return true;
+			}
+		if (!any && !m.turned) clockEnds(m.raw, "bars");     // (or its HP after the change of form was not what I took it for)
+		return !any;
+	}
+
+	/** May it, by a clock that fits all that was seen, have more HP left than my hits in the air take? */
+	private boolean clockDoubt(Model m)
+	{
+		int spare = -m.hp0();                              // it dies if it regains no more than this
+		for (Pending p : m.pend) spare += p.left;
+		long ask = ((long) now << 32 | (spare & 0xffff) << 8 | m.back.size()) + 1;       // asked again for every frame
+		if (m.unsureFor != ask) { m.unsure = doubt(m, spare); m.unsureFor = ask; }
+		return m.unsure;
+	}
+
+	private boolean doubt(Model m, int spare)
+	{
+		if (m.t0 < 0) return false;                       // not wounded yet: nothing regained
+		int end = now;
+		for (Pending p : m.pend) end = Math.max(end, landsAt(p));
+		Regains g = regains.get(m.raw);
+		double[] l = g == null || g.max != m.maxHp ? null : g.fit;
+		double top = Double.NEGATIVE_INFINITY, all = 0, live = 0, sum = 0;
+		if (l != null) for (double v : l) top = Math.max(top, v);
+		for (int p = Regains.FASTEST; p < QUIET_PERIOD; p++) sum += 1.0 / p;
+		for (int p = Regains.FASTEST; p <= QUIET_PERIOD; p++)
+		{
+			double w = (p == QUIET_PERIOD ? 0.5 : 0.5 / p / sum) / p * (l == null ? 1 : Math.exp(l[p - Regains.FASTEST] - top));
+			for (int ph = 0; ph < p; ph++)
+			{
+				int from = Math.floorDiv(m.t0 - ph, p);
+				boolean fits = true;
+				for (int[] o : m.paid) fits &= Math.floorDiv(o[0] - ph, p) - Math.floorDiv(m.t0 - 1 - ph, p) >= o[1];
+				for (int[] o : m.back)
+				{
+					int n = Math.floorDiv(o[0] - ph, p) - from;
+					if (n < o[1] || n > o[2] && o[2] < m.firstDmg) { fits = false; break; }      // back at full HP it may have let regains go by
+				}
+				if (!fits) continue;
+				all += w;
+				if (Math.floorDiv(end - ph, p) - from > spare) live += w;
+			}
+		}
+		return all == 0 || live * 1000 > all * DOUBT;       // no clock explains it: it regains in a way I do not know
+	}
+
+	/** The monsters I faced lately, with the tick. */
+	private final java.util.IdentityHashMap<Object, Integer> faced = new java.util.IdentityHashMap<>();
+
+	private Object faces;
+	int turnedAt = Integer.MIN_VALUE / 2;                  // the last tick that ended with another monster, or none, before me than the tick before
+
+	void face(Object a, int tick)
+	{
+		if (a != faces) { faces = a; turnedAt = tick; }
+		if (a != null) faced.put(a, tick);
+		faced.entrySet().removeIf(e -> { SafeCore.Life o = core.lives.get(e.getKey()); return tick - e.getValue() > FACED || o != null && o.ended; });
+	}
+
+	int wrongAt = Integer.MIN_VALUE / 2;                   // the last splat of mine that nothing booked on its monster explains
+
+	/** Is every hit the count rests on still in the air? What was booked on this monster and no splat has shown yet must cover its HP. */
+	private boolean baseless(Model m)
+	{
+		Due d = dues.get(m.idx);
+		if (d == null || d.kind != m.npcId) return true;
+		int air = 0;
+		for (int[] h : d.hits) air += h[2];
+		return air < Math.min(m.hp, d.max - d.dmg);
+	}
+
+	/** The last tick this hit can land. One that did not show when it had to gets its PENDING_TICKS again. */
+	static final int SEEN_TIMES = 4;
+	private final Map<Integer, Integer> onTimes = new HashMap<>();      // type -> exact hits of mine that landed to the tick; -1: one came later
+
+	private final Map<Long, Integer> ways = new HashMap<>();              // way -> exact hits that landed to the tick, on any type (this session)
+
+	/** What must have been on time before: a stranger's shot from my tile, another weapon's or one whose end moved is none of these. */
+	private static long way(FlightCtx fc, int shot, int flight)
+	{
+		return fc == null || shot < -1 ? -1 : (((fc.weapon & 0xffffL) << 16 | shot & 0xffffL) << 8 | (shot < 0 ? 0 : fc.dist & 0xff)) << 8 | flight;
+	}
+
+	private boolean known(Pending x) { return x.raw >= 0 && onTimes.getOrDefault(x.raw, 0) >= SEEN_TIMES && ways.getOrDefault(x.way, 0) >= 1; }
+
+	private boolean onTime(Pending x) { return x.land > settled && known(x); }
+
+	/** An exact hit of mine landed: in the tick it was due? */
+	private void arrived(Pending p, int amount, int tick)
+	{
+		if (p.raw < 0 || p.multi || !p.exact || amount != p.amount) return;
+		int n = onTimes.getOrDefault(p.raw, 0);
+		if (n >= 0) onTimes.put(p.raw, tick > p.land ? -1 : tick == p.land ? Math.min(n + 1, 99) : n);
+		if (n >= 0 && tick > p.land) onStop.run();
+		if (tick == p.land && p.way >= 0 && (ways.size() < 5000 || ways.containsKey(p.way))) ways.merge(p.way, 1, (a, b) -> Math.min(99, a + b));
+	}
+
+	private int landsAt(Pending x) { return onTime(x) ? x.land : x.tick + PENDING_TICKS; }
+
+	/** The clock stories, asked with the true landing ticks. */
+	boolean storySafe(Model m) { boolean was = near; near = true; boolean safe = clockSafe(m); near = was; return safe; }
+
+	/** do the clock stories give it more than an even chance to outlive my hits (or explain nothing it did)? Then a listed clock alone is not enough. */
+	private boolean likelyLives(Model m)
+	{
+		Tale t = tales.get(m.raw);
+		if (t == null || m.odd) return false;
+		int sum = 0, b = now;
+		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, landsAt(x)); }
+		long ask = ((((now * 131L + sum) * 131L + b) * 131L + m.hp0()) * 131L + m.high.size()) * 131L + tells;     // asked again for every frame
+		if (m.livesFor != ask) { m.lives = sum >= m.hp0() && outlives(m, t, sum, sum - m.hp0(), b, m.t0 >= 0 ? m.t0 : now) > .5; m.livesFor = ask; }
+		return m.lives;
+	}
+
+	/** Exactly one hit of mine is in the air, read exactly, and it was made in this tick (or the DEAD it began is still up): no older hit that never fitted its splat is counted along. */
+	private static boolean oneNow(Model m, int now)
+	{
+		Pending p = m.pend.size() == 1 ? m.pend.peekFirst() : null;
+		return p != null && p.exact && !p.multi && p.left == p.amount && (p.tick == now || m.showing);
+	}
+
+	private final java.util.Set<Integer> outHealed = new java.util.HashSet<>();   // raw ids the strict core gave up this session because no healing it allows explained the fight
+
+	/** Would the clock stories say so without the healing list's word? The listed rate at its ordinary starting weight: only what the fights have shown counts. */
+	private boolean ownWord(Model m, int clock)
+	{
+		Tale t = tales.get(m.raw);
+		if (t == null || m.odd || !m.fresh) return false;
+		int sum = 0, b = now;
+		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, landsAt(x)); }
+		long ask = ((((now * 131L + sum) * 131L + b) * 131L + m.hp0()) * 131L + m.high.size()) * 131L + tells;     // asked again for every frame
+		if (m.ownFor == ask) return m.own2;
+		m.ownFor = ask;
+		Tale u = new Tale(null);
+		u.share = t.share;
+		for (int s = 0; s < 4; s++)
+		{
+			System.arraycopy(t.log[s], 0, u.log[s], 0, u.log[s].length);
+			for (int i = 0; i < PERIODS.length; i++) if (PERIODS[i] == clock) u.log[s][i] -= Math.log(LISTED);
+			u.pos[s] = t.pos[s];
+		}
+		return m.own2 = sum >= m.hp0() && outlives(m, u, sum, sum - m.hp0(), b, m.t0 >= 0 ? m.t0 : now) <= CLOCK_DOUBT;
+	}
+
+	/** A listed fast healer where the core gave up: one fresh hit, and the clock stories agree, with the list's word and without it. If the type had no story yet, none stays behind: this kill may still refute the list. */
+	private boolean opened(Model m, int clock)
+	{
+		if (!oneNow(m, now)) return false;
+		boolean had = tales.containsKey(m.raw), safe = storySafe(m) && ownWord(m, clock);
+		if (!had) tales.remove(m.raw);
+		return safe;
+	}
+
+	/*
+	 * IMPOSSIBLE DAMAGE. On a monster with negative flat armour every melee or Ranged hit that succeeds deals that much more, so the smallest damages can not be rolled; the leaf-bladed battleaxe multiplies the
+	 * roll itself on turoth and kurask, so some damages never come out. XP for such a damage means it was cut to the HP the monster had left and the roll was larger: it dies of that hit, a heal in flight or not.
+	 * 1,757 of 1,757 in the known recordings. Only what was measured there is listed.
+	 */
+	private static final int AXE = 20727;
+	private final java.util.Set<Integer> cutOff = new java.util.TreeSet<>();             // the laws a monster has disproved by living on (saved with the stops)
+	/** Which law speaks for monsters of this name: 1, 2 the flat armour of Loar Shades and otherworldly beings, 3 the axe, 0 none. */
+	static int law(String name) { return "Loar Shade".equals(name) ? 1 : armour(name) > 0 ? 2 : leafy(name) ? 3 : 0; }
+	private static int armour(String name) { return "Loar Shade".equals(name) ? 3 : "Otherworldly being".equalsIgnoreCase(name) ? 2 : 0; }
+	private static boolean leafy(String name) { return name != null && (name.equalsIgnoreCase("Turoth") || name.equalsIgnoreCase("Kurask") || name.equalsIgnoreCase("Spiked Turoth")); }
+
+	static boolean impossible(String name, int weapon, int damage)
+	{
+		if (damage <= 0) return false;
+		if (damage <= armour(name)) return true;
+		if (weapon != AXE || !leafy(name) || damage > 40) return false;      // (no larger one was ever seen)
+		for (int roll = damage * 40 / 47; roll * 47 / 40 <= damage; roll++) if (roll * 47 / 40 == damage) return false;
+		return true;
+	}
+
+	/** My one hit in the air was paid for a damage it can not have rolled: it was cut to the last HP. */
+	private boolean cut(int idx, Model m)
+	{
+		int law = law(called.get(m.raw));
+		if (law == 0 || cutOff.contains(law) || !oneNow(m, now)) return false;
+		Pending p = m.pend.peekFirst();
+		if (p.voided || p.over || p.turned || p.sec == null || p.fc == null || p.sec.cannon || p.sec.maxed || p.sec.multiHit || p.sec.deltas[StyleXp.MAG] != 0) return false;
+		StyleXp.Reading own = StyleXp.read(p.sec, p.mod);                          // a stray Hitpoints XP does not touch the style's
+		return own.ok != null && own.lo == p.amount && own.hi == p.amount && impossible(called.get(m.raw), p.fc.swapped ? -1 : p.fc.weapon, p.amount) && p.hi == p.amount && m.hp0() <= p.amount
+			&& (faced.size() <= 1 || m.showing) && now - wrongAt > PENDING_TICKS && !landed(m) && !baseless(m) && !coreVeto(idx);
+	}
+
+	/** The early DEAD, and the one where the core gave up. */
+	private boolean counted(int idx, Model m)
+	{
+		if (m == null || !extra() || m.maxHp <= SMALL || regenDefault <= 1 || modeFor(m.npcId) != BALANCED || raidOnlyCore || !boundOk(idx) || m.unreliable || m.zeroBar || m.healed || m.pend.isEmpty() || m.predicted() > 0 || m.doubt || m.doubtful()
+			|| m.maxHp >= BIG && m.seenOk * 5 < m.maxHp || earlyOff.contains(m.raw) || misled.contains(m.raw) || noPredict(m.npcId) || holding(m.npcId) || sessionUntrusted.containsKey(m.npcId)) return false;
+		boolean own = checked(m.npcId);
+		m.byCut = (own || proven(m.npcId)) && cut(idx, m);
+		if (m.byCut) return true;
+		int clock = clockOf(m.raw);
+		Object a = coreActorAt(idx);
+		SafeCore.Life life = a == null ? null : core.lives.get(a);
+		// "recert": the core had assumed 100 ticks and met a faster heal. Where the list says so, that heal was expected; the clock stories have to agree then
+		boolean expected = clock > 0 && clock < regenDefault && (life == null ? outHealed.contains(m.raw) : "recert".equals(life.broken));     // (no life at all: the core has given the type up for the same reason)
+		if (life == null && !expected || life != null && (life.ended || life.broken != null && !expected) || (own ? clock == 0 && life.collapses == 0 : !proven(m.npcId)) || certHealer(m.raw)) return false;
+		// where a faster clock was measured, 1.0.1's 100 ticks are expected to fail
+		if ((clock == 0 || clock >= regenDefault) && (safeBad.contains(m.raw) || certPeriod(m.raw) != regenDefault)) return false;
+		HpInfo h = hpInfo.get(m.raw);
+		if (h != null && h.broken) return false;
+		int sum = 0, b = now;
+		for (Pending p : m.pend) { if (p.multi || p.voided || p.over || p.turned) return false; sum += p.left; b = Math.max(b, landsAt(p)); }
+		if (clock > 0) return (faced.size() <= 1 || m.showing) && now - wrongAt > PENDING_TICKS && !landed(m) && !baseless(m) && !coreVeto(idx) && (!expected && !mayLive(m, clock) && (m.showing || !likelyLives(m)) || (expected ? opened(m, clock) : storySafe(m)));
+		int per = own ? regenDefault : SOFT, u = upper(m, b, per);
+		// upper() starts again from every health bar (30 steps: a little too high). Counted from full HP it is often sharper: all damage seen, and at most 1 HP per clock since the first wound
+		if (m.fresh && m.t0 >= 0) u = Math.min(u, m.hp0() + (b - m.t0) / per + 1);
+		if (faced.size() > 1 && !m.showing || now - wrongAt <= PENDING_TICKS || landed(m) || baseless(m) || coreVeto(idx)) return false;
+		if (storySafe(m)) return true;
+		if (sum < (m.pend.size() == 1 ? Math.min(m.maxHp, u) : u)) return false;
+		if (m.showing || !clockDoubt(m)) return true;
+		nDoubt++;
+		return false;
+	}
+
+	static final String SAVED_E1 = "e1;";
+
+	String saveEarlyOff()
+	{
+		StringBuilder sb = new StringBuilder(SAVED_E1);
+		for (int r : new java.util.TreeSet<>(earlyOff)) sb.append(r).append(';');
+		for (int r : new java.util.TreeSet<>(clockOff)) sb.append('-').append(r).append(';');
+		for (int r : misled) sb.append('~').append(r).append(';');
+		for (int l : cutOff) sb.append('^').append(l).append(';');
+		for (Map.Entry<Integer, Integer> e : new java.util.TreeMap<>(onTimes).entrySet()) if (e.getValue() < 0) sb.append('+').append(e.getKey()).append(';');
+		return sb.toString();
+	}
+
+	void loadEarlyOff(String s)
+	{
+		earlyOff.clear(); clockOff.clear(); misled.clear(); cutOff.clear();
+		joinEarlyOff(s);
+	}
+
+	/** the stops of a saved list on top of those known now. */
+	void joinEarlyOff(String s)
+	{
+		if (s == null || !s.startsWith(SAVED_E1)) return;
+		for (String e : s.substring(SAVED_E1.length()).split(";"))
+		{
+			if (e.isEmpty() || earlyOff.size() >= 2000) continue;
+			if (e.charAt(0) == '^') { try { cutOff.add(Integer.parseInt(e.substring(1))); } catch (NumberFormatException ignored) { } continue; }
+			if (e.charAt(0) == '~') { try { misled.add(Integer.parseInt(e.substring(1))); } catch (NumberFormatException ignored) { } continue; }
+			try { int r = Integer.parseInt(e); if (e.charAt(0) == '+') onTimes.put(r, -1); else if (r < 0) clockOff.add(-r); else earlyOff.add(r); } catch (NumberFormatException ignored) { }
+		}
 	}
 
 	boolean checked(int npcId)
@@ -688,6 +1209,7 @@ final class Brain
 		m.raw = rawIds.getOrDefault(idx, npcId);
 		m.born = now; m.aTick = now;
 		m.fresh = m.base >= maxHp;                    // at full HP when first seen (an assumption the bar may correct)
+		goOn(m, startHp);
 		models.put(idx, m);
 		final Model fm = m;
 		clk(() -> clock.newFight(fm, idx));
@@ -695,14 +1217,43 @@ final class Brain
 		return m;
 	}
 
+	/**
+	 * TURNS: these change their form when somebody first hits them (villagers into werewolves, Loar Shadows, wyrms), and the new form has its own full HP less the damage so far:
+	 * so the game's own numbers said in 5,435 of 6,018 changes to the point, and in 242 more with one HP regained.
+	 */
+	private static final java.util.Set<String> TURNS = new java.util.HashSet<>(java.util.Arrays.asList("Werewolf", "Loar Shade", "Wyrm"));
+	static final int TURN_TICKS = 3;                               // from the first wound to the change
+	private final Map<Integer, int[]> before = new HashMap<>();    // its number -> {tick of the change, damage before it, tick of the first damage, damage in that tick, its new id}
+
+	/** It is about to be the monster `name`. Called before its old model goes. */
+	void turning(int idx, int id, String name)
+	{
+		before.remove(idx);
+		if (!plus || name == null || !TURNS.contains(name)) return;
+		Model o = models.get(idx);
+		if (o == null) before.put(idx, new int[]{now, 0, -1, 0, id});      // nobody ever hit the form before: any splat would have made a model
+		else if (o.fresh && !o.unreliable && !o.healed && !o.deadSeen && (o.t0 < 0 || now - o.t0 <= TURN_TICKS)) before.put(idx, new int[]{now, o.dmgSum, o.t0, o.firstDmg, id});
+	}
+
+	/** Its life goes on in the new form, if the bar (startHp: its top, the splat of the moment added) does not say otherwise. */
+	private void goOn(Model m, int startHp)
+	{
+		int[] b = before.remove(m.idx);
+		int left = b == null ? 0 : m.maxHp - b[1];
+		if (left <= 0 || m.raw != b[4] || b[0] > now || now - b[0] > 100 || startHp < left || startHp - left > m.maxHp / 29 + 2) return;
+		m.turned = b[1] > 0; m.base = m.maxHp; m.fresh = true; m.hp = left; m.dmgSum = m.aDmg = b[1]; m.aU = Math.max(left, startHp);
+		if (b[1] > 0) { m.t0 = b[2]; m.firstDmg = b[3]; m.seen = b[1]; }
+	}
+
 	void remove(int idx) { remove(idx, now); }
 
 	void remove(int idx, int tick)
 	{
 		Model m = models.remove(idx);
+		risen.remove(idx);
 		dues.remove(idx);                                // whatever was booked on it goes with it
 		rawIds.remove(idx);
-		hitActor.remove(idx);                                     //
+		hitActor.remove(idx);
 		thrallWins.remove(idx);
 		clk(() -> clock.gone(m, idx, tick));
 		if (m == null) return;
@@ -722,8 +1273,8 @@ final class Brain
 	{
 		String keep = saveProgress();
 		clk(() -> { for (Model m : models.values()) clock.gone(m, m.idx, now); clock.session(); });
-		models.clear(); dues.clear(); settled = astray = Integer.MIN_VALUE; learners.clear(); learnFrom.clear(); checks.clear(); learned.clear(); resetChain(); rawIds.clear();
-		core.loading(); coreInfo.clear(); hitActor.clear();      //
+		models.clear(); dues.clear(); before.clear(); risen.clear(); wrongAt = Integer.MIN_VALUE / 2; settled = astray = Integer.MIN_VALUE; learners.clear(); learnFrom.clear(); checks.clear(); learned.clear(); resetChain(); rawIds.clear();
+		core.loading(); coreInfo.clear(); hitActor.clear(); faced.clear();
 		thrallWins.clear(); reflects.clear();
 		// (fixes): the tick count may start over (a new session): a model made before the first tick()
 		// must not anchor at the old session's tick (upper() then counted no regen at all: found in the 11-30 log)
@@ -771,7 +1322,7 @@ final class Brain
 		boolean had = trusted.remove(npcId) != null | learned.remove(npcId) != null | checks.remove(npcId) != null
 			| learners.remove(npcId) != null | sessionUntrusted.remove(npcId) != null;
 		learnFrom.remove(npcId); restarts.remove(npcId); exhausted.remove(npcId);
-		had |= recovery.remove(npcId) != null;             // 
+		had |= recovery.remove(npcId) != null;
 		resetChain();
 		forgetFights(npcId, null);                         // (item 10)
 		return had;
@@ -782,8 +1333,10 @@ final class Brain
 	{
 		trusted.clear(); learned.clear(); checks.clear(); learners.clear(); learnFrom.clear(); restarts.clear(); exhausted.clear(); resetChain();
 		hpInfo.clear();
-		prior.clear();                                    //
-		recovery.clear();                                 // 
+		prior.clear();
+		earlyOff.clear(); clockOff.clear(); misled.clear(); cutOff.clear(); tales.clear(); Arrays.fill(told, 0); tells++; biggest.clear(); ways.clear(); onTimes.clear(); if (clock != null) { clock.rests.clear(); for (HealClock.Chain c : clock.chains.values()) c.pos = c.pos2 = null; }
+		outlived.clear(); zeroOff.clear(); regains.clear(); proofs.clear();
+		recovery.clear();
 		if (clock != null) clock.forgetOwn(null);       // Balanced's clock record goes with it
 		sessionUntrusted.clear();                         // (item 10)
 		forgetFights(null, null);
@@ -855,6 +1408,9 @@ final class Brain
 	FlightCtx nextFlight;
 	/** (item 1): the combat-skill XP behind the next xp() call (the plugin sets it just before; always taken). */
 	StyleXp.Input nextSec;
+	/** Ticks until the shot behind the next xp() call lands (0: no shot). */
+	int nextLand, nextShot = -1;                       // and that shot's id, -1: none seen, -2: more than one
+	boolean nextForeign;
 
 	void xp(int delta, int idx, int npcId, int maxHp, int startHp, boolean multi, boolean predict, int tick)
 	{
@@ -863,6 +1419,10 @@ final class Brain
 		nextFlight = null;
 		StyleXp.Input sec = nextSec;
 		nextSec = null;
+		int land = nextLand, shot = nextShot;
+		nextLand = 0; nextShot = -1;
+		boolean foreign = nextForeign;
+		nextForeign = false;
 		now = Math.max(now, tick);
 		if (npcId >= 0 && noPredict(npcId))
 		{
@@ -923,6 +1483,7 @@ final class Brain
 			return;
 		}
 		lastLikely = likelyNow;                         // a drop that is queued on its target: its splat
+		m.foreign |= foreign;
 		// A hit that only saw smaller splats and is 4+ ticks old leaves the queue when the next hit comes, so the splats
 		// after it pair with the right hits (a reading too high, from a wrong bonus, would block the queue: the learner
 		// then got the wrong samples). it is no longer judged here (that was most false "?" with long flights,
@@ -943,9 +1504,14 @@ final class Brain
 		// wrong bonus be trusted, see stray()).
 		Pending p = new Pending(r[0], delta, decoder.seq, hpRead == null ? r[0] == r[1] : hpRead[0] == hpRead[1], multi, tick);
 		p.narrowed = hpRead != null && r[0] == r[1] && hpRead[0] != hpRead[1];
+		p.sec = sec;
+		p.over = r[0] > Math.min(m.maxHp, upper(m, now, SOFT) + (m.dmgTick == now ? m.dmgSum - m.dmgTickStart : 0));      // the game caps the XP at the HP left: this hit was on another monster
+		p.turned = tick - turnedAt <= 1;                   // it may have been meant for the monster before
+		if (!multi && !p.over && r[0] > m.hp0() && m.paid.size() < 50) m.paid.add(new int[]{tick, r[0] - m.hp0()});
 		p.alt = altOptions(); p.mod = mod; p.strays = m.strays; p.hi = r[1];
 		p.altDown = down.optN >= down.optD.length ? null : Arrays.copyOf(down.optD, down.optN);
 		p.fc = fc;
+		if (!multi && (land > 0 || melee(sec))) { p.land = tick + Math.min(PENDING_TICKS, Math.max(1, land)); p.raw = m.raw; p.way = way(fc, shot, p.land - tick); }
 		if (m.thrallTick == tick && m.thrallAmt > 0)
 		{
 			// regen2: a splat labelled my thrall's this tick may have been this hit's own (its splat came first): it
@@ -971,6 +1537,7 @@ final class Brain
 			if (p.left == 0) { m.last = p; m.lastTick = tick; why = "straytake"; resolve(m, p, p.got); audit(); return; }
 		}
 		m.pend.add(p);
+		if (!multi && r[0] == r[1] && fc != null && (biggest.size() < 1000 || biggest.containsKey(tool(fc, m.raw)))) biggest.merge(tool(fc, m.raw), r[0], Math::max);   // CLOCK STORIES
 		m.lastQueued = tick;
 		audit();
 	}
@@ -1040,6 +1607,7 @@ final class Brain
 		Model m = model(idx, npcId, maxHp, startHp);
 		if (m == null) return;
 		m.anySplat = tick;                             // regen2: any splat (a miss or heal too) comes with a fresh bar
+		if (amount > 0 && Hits.isDamage(type)) { Integer form = risen.remove(idx); if (form != null) phases.add(form); }
 		// regen2 THRALL: a splat of mine of 0-3 while my thrall's hit is due is labelled the thrall's (see THRALL)
 		boolean thrall = mine && type != 6 && amount <= THRALL_MAX && thrallLabel(m, idx, amount, tick, Hits.isDamage(type) && Hits.isMyHitType(type));
 		if (thrall) mine = false;
@@ -1071,9 +1639,11 @@ final class Brain
 			m.hp, p == null ? "none" : p.left + (p.exact ? "x" : "?"), ratio, scale, tick);
 		// regen2: a splat labelled my thrall's after the marked hit landed still shows the monster alive below)
 		if (thrall && m.markLast != null && !m.earlyDone && !m.deadSeen && m.markDone >= 0 && tick > m.markDone) early(m, "splat", ratio, tick);
+		if (thrall) if (m.addLast != null && !m.deadSeen && m.addDone >= 0 && tick > m.addDone) addedWrong(m, tick);
 		if (type == 6 || !Hits.isDamage(type) || amount <= 0 || !mine || !Hits.isMyHitType(type)) return;
 		// a splat of mine in a later tick than the one where the marked hit landed: the monster was not dead
 		if (m.markLast != null && !m.earlyDone && !m.deadSeen && m.markDone >= 0 && tick > m.markDone) early(m, "splat", ratio, tick);
+		if (m.addLast != null && !m.deadSeen && m.addDone >= 0 && tick > m.addDone) addedWrong(m, tick);
 		try { splatMine(m, amount, tick); } finally { clk(() -> clock.landed(m, tick)); audit(); }
 	}
 
@@ -1132,6 +1702,7 @@ final class Brain
 			if (p.sawSmaller || p.thrallTaken > 0) m.doubt = true;   // (item 10): as the sawSmaller path it replaced
 			if (amount > p.left || p.got > 0) p.learnable = false;
 			if (amount > p.left && !p.exact && !p.multi && p.got == 0) p.learnable = true;   // the low guess, settled
+			arrived(p, amount, tick);
 			p.got += amount; p.left = 0;
 			m.pend.poll();
 			m.last = p; m.lastTick = tick;
@@ -1341,7 +1912,7 @@ final class Brain
 		settle(now);
 		for (Model m : models.values())
 		{
-			// a killing-blow verdict that got no health bar at the end of its tick: held, as when it lived 
+			// a killing-blow verdict that got no health bar at the end of its tick: held, as when it lived
 			while (!m.wait.isEmpty() && m.wait.peek().waitTick < now) { why = "waitnobar"; hold(m, m.wait.poll()); }
 			// one tick later than the queue, so a death at the end of its last tick is seen first (settle())
 			for (Pending l : m.limbo.toArray(new Pending[0]))
@@ -1443,10 +2014,13 @@ final class Brain
 			if (m.markLast != null && !m.earlyDone) cleanMark(m);
 		}
 		int[] bb = dead ? null : Hits.barBounds(m.maxHp, ratio, scale);
+		if (bb != null && ratio > 0 && m.anySplat == now && m.back.size() < 200) m.back.add(new int[]{now, bb[0] - m.hp0(), bb[1] - m.hp0()});
 		if (bb != null && ratio > 0) observe(m, bb, fresh);
+		if (bb != null && ratio > 0 && fresh) clockBar(m, bb, now);
 		settle(m, dead);
 		// every hit of mine that the mark counted on has landed (or timed out) and the bar still shows HP
 		if (m.markLast != null && !m.earlyDone && ratio > 0 && m.markDone >= 0 && now >= m.markDone) early(m, "alive", ratio, now);
+		if (m.addLast != null && ratio > 0 && m.addDone >= 0 && now >= m.addDone) addedWrong(m, now);
 		if (dead) withdraw(m);
 		sync(m, ratio > 0 ? bb : null, fresh);
 		audit(idx, m);
@@ -1486,6 +2060,7 @@ final class Brain
 	private static void done(Model m, Pending p, int t)
 	{
 		if (p == m.markLast && m.markDone < 0) m.markDone = t;
+		if (p == m.addLast && m.addDone < 0) m.addDone = t;
 	}
 
 	/**
@@ -1527,6 +2102,7 @@ final class Brain
 			if (m.markBy == FAST && clock != null) { m.earlyOk = clock.reprove(m.raw); m.earlyOkCarry = clock.reproveCarry(m.raw); }
 			// a Balanced mark whose would-mark is already settled: the clock will not score it, so discard here
 			// the clock that made it: own, carry, or the 100-tick prior)
+			if (m.markBy == BALANCED && m.markRule == LOOSE_CARRY) clockWrong(m.raw);   // CLOCK STORIES: silent for this type
 			if (m.markBy == BALANCED && m.markRule == LOOSE_PRIOR) demotePrior(m.raw, "early");
 			else if (m.markBy == BALANCED && m.markRule == LOOSE_QUIET) { hp(m.raw).high++; onHpInfo.run(); }   // item 5: not quiet after all
 			else if (m.markBy == BALANCED && m.markRule == LOOSE_CARRY && clock != null && (m.sf == null || m.sf.marks[HealClock.CARRY] == null)) clock.discardCarry(m.raw, "early");
@@ -1538,6 +2114,23 @@ final class Brain
 			m.predicted(), m.earlyTrust, m.noisy, m.markBy, step, tick);
 	}
 
+	/** 1.0.1 would not have shown this DEAD. Only the added rule that made it falls silent for the type, 1.0.1's own state stays as it was. */
+	private void addedWrong(Model m, int tick)
+	{
+		nAddedWrong++;
+		if (m.addCut)                                    // only this rule was wrong, and it is one law for all ids of the name
+		{
+			if (cutOff.add(law(called.get(m.raw)))) onStop.run();
+			m.addLast = null; m.addDone = -1;
+			return;
+		}
+		if (m.addStory) clockWrong(m.raw); else earlyStop(m.raw, "early");
+		mislead(m.raw);
+		m.addLast = null; m.addDone = -1;
+		if (debug) log.debug("KPDBG added-wrong npc={} idx={} story={} t={}", m.npcId, m.idx, m.addStory, tick);
+	}
+
+	int nAddedWrong, nStory;
 	private static Recovery copy(Recovery r)
 	{
 		Recovery c = new Recovery();
@@ -1614,6 +2207,28 @@ final class Brain
 		}
 	}
 
+	/*
+	 * LANDING. Only a heal that comes before a hit lands can save the monster from it, and when it lands is known: a melee hit in the tick after its XP, a shot or spell when its projectile says so (Drop.land).
+	 * The rules above let every hit take PENDING_TICKS. So each monster is asked a second time, with the true landing ticks. That answer is only shown: 1.0.1's own marks, the way it judges them and all it learns never
+	 * hear of it, so it can not cost one of them. If a monster ever outlives a DEAD that rests on this answer alone, its type is not asked a second time again (this session).
+	 */
+	private boolean near;                                // this is the second time
+	private final java.util.Set<Integer> outlived = new java.util.HashSet<>();
+
+	/** The last tick this hit can land. One that did not show when it had to gets its PENDING_TICKS again. */
+	private int landBy(Pending x) { return near && onTime(x) ? x.land : x.tick + PENDING_TICKS; }
+
+	private void near(int idx, Model m, boolean dead)
+	{
+		if (m.lands > 0 && now > m.lands + 1 && !m.deadSeen && m.lastRatio > 0) { outlived.add(m.raw); mislead(m.raw); m.lands = 0; }
+		int rule = looseRule;
+		near = true;
+		m.soon = !dead && extra() && m.maxHp > SMALL && !raidOnlyCore && !outlived.contains(m.raw) && !misled.contains(m.raw) && !m.pend.isEmpty() && markable(m) && boundOk(idx) && !coreVeto(idx) && (hpSafe(m) || (m.foreign ? clockSafe(m) : looseSafe(m)));
+		if (m.soon && m.lands == 0) for (Pending x : m.pend) m.lands = Math.max(m.lands, landBy(x));
+		near = false;
+		looseRule = rule;
+	}
+
 	/** DEAD came on (KPDBG MARK) or went off, for every monster; called after every change. */
 	private void audit()
 	{
@@ -1633,9 +2248,22 @@ final class Brain
 		if (veto && !m.showing && (strict || markable(m) && looseSafe(m))) nVeto++;
 		// which level made the mark (an EARLY steps that level down); a core mark is SAFEST's
 		// (item 10): always the rule that keeps it now (a Safest mark only Balanced still backs is Balanced's)
+		if (d && m.foreign && extra() && rule != LOOSE_HP && rule != LOOSE_STORY) { d = clockSafe(m); rule = LOOSE_STORY; }
+		boolean story = d && rule == LOOSE_STORY, own = d && !story, count = !d && counted(idx, m), added = story || count;
+		near(idx, m, own || added);
+		if (added && !m.added)
+		{
+			m.addLast = m.pend.peekLast(); m.addDone = -1; m.addStory = story; m.addCut = count && m.byCut;
+			if (story) nStory++; else nCounted++;
+			if (debug) log.debug("KPDBG added npc={} idx={} story={} hp={} predicted={} t={}", m.npcId, idx, story, m.hp, m.predicted(), now);
+		}
+		// one of 1.0.1's own rules may take the DEAD over (own && m.added): it is judged as 1.0.1's then, and addLast stays: the added rule spoke first, it answers for it too
+		m.added = added;
+		m.showing = own || added;
+		d = own;
 		if (d) { m.markBy = healMode == SAFEST ? SAFEST : modeFor(m.npcId); m.markRule = rule; }
-		if (d == m.showing) return;
-		m.showing = d;
+		if (d == m.own) return;
+		m.own = d;
 		if (!d) { if (debug) log.debug("KPDBG unmark npc={} idx={} t={}", m.npcId, idx, now); return; }
 		nMark++;
 		nMarkRule[m.markRule]++;
@@ -1761,7 +2389,7 @@ final class Brain
 		HpInfo h = hpInfo.get(m.raw);
 		boolean quiet = !m.healed && quietOk(m.raw);
 		int sum = 0, b = now;
-		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, x.tick + PENDING_TICKS); }
+		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, landBy(x)); }
 		// the old rule (it does not regain HP), and only for a wounded span no longer than its longest regen-free
 		// kill (p1): the e^-7 assumes the regen clock's phase is unrelated to the fight; a clock that restarts at
 		// spawn, fought only in short fights from spawn, never shows its regen, but then never within p1 either
@@ -1861,6 +2489,10 @@ final class Brain
 		if (k < 0 || n < 1) return;                   // damage the model never saw, or a one-tick fight: nothing to learn
 		HpInfo h = hp(m.raw);
 		priorKill(m.raw, k, n);                       // the 100-tick prior's evidence
+		regainsOf(m).add(k, n + 1);
+		int q = clockOf(m.raw) - SLACK;
+		if (q > 0 && k > (n + 1 + q) / q) clockEnds(m.raw, "kill");      // more regains than its clock can give in that time
+		clockKill(m, k);
 		if (k == 0)
 		{
 			if (n >= QUIET_MIN_WINDOW) { h.quiet += n; h.quietKills++; }
@@ -1878,7 +2510,7 @@ final class Brain
 		}
 		onHpInfo.run();
 		if (debug) log.debug("KPDBG hpkill npc={} raw={} idx={} regained={} window={} quiet={} high={} period>={} t={}", m.npcId, m.raw, m.idx, k, n, h.quiet, h.high, h.p2, now);
-		if (h.high > 0) clk(() -> clock.kill(m));
+		if (h.high > 0 && !m.turned) clk(() -> clock.kill(m));   // (its clock fight does not know the damage before the change)
 	}
 
 	/** forget what one NPC id's HP does (Shift + right-click "Forget kill data"). */
@@ -1886,7 +2518,10 @@ final class Brain
 	{
 		if (clock != null) clock.forgetOwn(raw);        // Balanced's clock record for this id too
 		forgetFights(null, raw);                          // (item 10)
+		forgetTale(raw);
 		if (prior.remove(raw) != null) onPrior.run();     // and the prior's evidence
+		regains.remove(raw);
+		if (earlyOff.remove(raw) | clockOff.remove(raw) | misled.remove(raw) | outlived.remove(raw) | cutOff.remove(law(called.get(raw)))) onStop.run();
 		return hpInfo.remove(raw) != null;
 	}
 
@@ -1933,17 +2568,30 @@ final class Brain
 		}
 	}
 
+	/** the last bar's LOWEST HP is more than all my hits in the air can take: it cannot die of them, whatever the count says (a monster first met under several splats at once was counted 16 HP too low). */
+	private static boolean barAlive(Model m)
+	{
+		int[] b = m.lastPos > 0 && !m.pend.isEmpty() ? Hits.barBounds(m.maxHp, m.lastPos, m.lastPosScale) : null;
+		if (b == null) return false;
+		int sum = 0;
+		for (Pending x : m.pend) sum += Math.max(x.left, x.hi);
+		return sum < b[0];
+	}
+
 	boolean predictedDead(int idx)
 	{
 		Model m = models.get(idx);
 		if (landed(m)) return false;                   // only what is shown: the marks the plugin judges itself by stay as they were
-		if (coreDead(idx, m)) return true;             // Safest = the proven core (every level marks with it)
+		if (m != null && extra() && phases.contains(m.raw)) return false;   // PHASES
+		if (m != null && m.soon && extra()) return true;   // LANDING
+		if ((m == null || !m.foreign || !extra()) && coreDead(idx, m) || counted(idx, m)) return true;             // Safest = the proven core (every level marks with it)
 		if (m == null || !markable(m) || healMode == SAFEST && !countedSafest || !boundOk(idx) || raidOnlyCore) return false;
 		if (healMode != SAFEST && coreVeto(idx)) return false;   // the core is sure it survives: no looser mark
 		if (hpSafe(m)) return true;
 		if (healMode == SAFEST) return false;
 		int keep = looseRule;                          // a query must not change which rule made the mark
 		boolean d = looseSafe(m);
+		if (d && m.foreign && extra() && looseRule != LOOSE_STORY) d = clockSafe(m);
 		looseRule = keep;
 		return d;
 	}
@@ -1960,6 +2608,11 @@ final class Brain
 	int healMode = SAFEST;
 
 	/** The level this kind uses: the setting, or lower while it recovers from an EARLY. */
+	/** are the added rules used? Not at Fast: its careless rule would speak on everything they make readable. Fast stays as it was. */
+	static final int SMALL = 20;                    // no added rule on a monster of so little HP: one regained HP is a large part of it, and its hits say little about my max hit
+	boolean plus;                                   // this is the second copy, the one with the added rules
+	boolean extra() { return plus && healMode == BALANCED; }
+
 	int modeFor(int kind)
 	{
 		Recovery r = recovery.get(kind);
@@ -1970,7 +2623,7 @@ final class Brain
 	// LOOSE_CORE = the core (Safest), LOOSE_HP = the counted HP rule (hpSafe: Safest's rule before the core)
 	// RULING LOOSE_TABLE = the core at Balanced / Fast, whose worlds assume the regen table (baseline 100 +
 	// data/regen.csv) and no unlisted healer: a counted hypothesis, Balanced's, never Safest's proof
-	static final int LOOSE_NONE = 0, LOOSE_OWN = 1, LOOSE_CARRY = 2, LOOSE_PRIOR = 3, LOOSE_QUIET = 4, LOOSE_CORE = 5, LOOSE_HP = 6, LOOSE_TABLE = 7;
+	static final int LOOSE_NONE = 0, LOOSE_OWN = 1, LOOSE_CARRY = 2, LOOSE_PRIOR = 3, LOOSE_QUIET = 4, LOOSE_CORE = 5, LOOSE_HP = 6, LOOSE_TABLE = 7, LOOSE_STORY = 8;   // LOOSE_STORY: the clock stories, an added rule
 	int looseRule;
 	final int[] nMarkRule = new int[8];            // tests and the detail log: marks shown, by the rule that made them
 
@@ -1996,6 +2649,7 @@ final class Brain
 		if (m.sf.marks[HealClock.CARRY] != null && s.carryProven(m.raw)) { looseRule = LOOSE_CARRY; return true; }
 		// the 100-tick prior (or the listed fast rate), while nothing this id did contradicts it
 		if (priorSafe(m)) { looseRule = LOOSE_PRIOR; return true; }
+		if (clockSafe(m)) { looseRule = LOOSE_STORY; return true; }   // CLOCK STORIES: last, so that every rule of 1.0.1 is asked before
 		return false;
 	}
 
@@ -2042,6 +2696,450 @@ final class Brain
 		return p != null && p[2] != 0;
 	}
 
+	/*
+	 * CLOCK STORIES. When does a monster regain its next HP? Four stories: RUNS one clock per monster that runs on from life to life and stands still while it is dead (but for PAUSE ticks), ANY every
+	 * life starts anywhere, SPAWN the clock starts at the spawn, FIRST at the first damage. Each starts with every period of PERIODS and every position. A fight shows how many heals came by when: the health bar
+	 * after every splat, the exact number at the death. Each story foretold that from the kills before and gains or loses weight by it, per type (raw id); a new type starts with what the other types showed.
+	 * DEAD when the chance that the monster outlives the hits in the air (over all stories, periods and positions) is at most CLOCK_DOUBT. So a clock that runs on helps only as far as the player's own kills have
+	 * proven it. Measured on 2,528 linked kills in 39 public recordings: one exact position per monster fits 2,527, with periods of 100, 50, 20 and 5 ticks. Kept for the session only, nothing is saved.
+	 * A single hit whose XP names exactly the HP left was most likely cut to it, and the game cuts it again when it lands: a heal in flight saves the monster only if the roll was that very number (46 of 475 real cases).
+	 */
+	static final int RUNS = 0, ANY = 1, SPAWN = 2, FIRST = 3, PAUSE = 2;
+	static final double CLOCK_DOUBT = 1e-3, BREAK = 1e-4, ODD = 3e-5, START = .1, WEAK = 2 / 3.;  // most doubt for a DEAD; a return breaks the clock; something no clock explains; the weight of RUNS before any kill (its rivals: the rest); my max hit now, at least this much of the biggest one seen
+	static final double LISTED = 1e5;              // how much likelier a listed rate starts
+	static final int[] PERIODS = {4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 30, 33, 36, 40, 45, 50, 55, 60, 66, 75, 80, 90, 100};
+	static final int[] POS = new int[PERIODS.length + 1];                          // where a period's positions start
+	static { for (int i = 0; i < PERIODS.length; i++) POS[i + 1] = POS[i] + PERIODS[i]; }
+	/** Weight of a period before any kill: as often as found on real monsters (100 and 20 ticks most, 50 and 5 some), a little for those the reports list, least for any other. */
+	private static double often(int p) { return p == 100 || p == 20 ? 20 : p == 50 || p == 5 ? 5 : p >= 8 && p <= 10 || p == 15 || p == 25 || p == 45 ? .5 : .1; }
+
+	/** What the finished kills of one type say about its clock. */
+	static final class Tale
+	{
+		final double[][] log = new double[4][PERIODS.length];                      // per story and period: how well it foretold them (log likelihood, the period's start weight in it)
+		final float[][] pos = new float[4][];                                      // SPAWN, FIRST: weight of every position (null: nothing known); RUNS has them per monster (HealClock.Chain)
+		double[] share;                                                            // the stories' weights by these kills alone
+		boolean off;                                                               // a DEAD by this rule was wrong: silent for this type
+		Tale(Integer rate) { for (double[] l : log) for (int i = 0; i < l.length; i++) l[i] = Math.log(often(PERIODS[i]) * (rate != null && rate == PERIODS[i] ? LISTED : 1)); }
+	}
+	final Map<Integer, Tale> tales = new HashMap<>();                              // raw id -> its tale (this session)
+	final double[] told = new double[4];                                           // the shares of all types added up
+	final Map<Long, Integer> biggest = new HashMap<>();                            // my weapon and style on a type -> the biggest hit read exactly (this session)
+	int turned = Integer.MIN_VALUE;                                                // the last tick whose end found me facing another monster (or none) than the tick before
+
+	private static double sum(double[] log) { double s = 0; for (double v : log) s += Math.exp(v); return s; }
+
+	/** The weight of a story before a type's own kills: START for RUNS, the rest for its rivals, plus what the other types showed. */
+	private double start(int story, Tale t, int idx)
+	{
+		double sure = idx < HealClock.STATIC ? LAW : START;
+		return (story == RUNS ? sure : (1 - sure) / 3) + (idx < HealClock.STATIC ? 0 : Math.max(0, told[story] - (t.share == null ? 0 : t.share[story])));
+	}
+	/** The weight of RUNS before any kill for a monster of the map: every one of 54 types measured in 950 public recordings keeps one clock (21,953 lives). Made ones (death spawns, armours, instances) start theirs anew. */
+	static final double LAW = .997;
+
+	/** The health bar after a splat (a miss too): so many heals have come since the first damage, at least and at most. */
+	private static void clockBar(Model m, int[] bb, int now)
+	{
+		if (!m.fresh || m.t0 < 0 || m.healed) return;
+		if (bb[1] < m.hp0()) m.odd = true;                                         // the bar does not fit the damage: this fight says nothing
+		else heals(m.low, m.high, now - m.t0, bb[0] - m.hp0(), bb[1] - m.hp0());
+	}
+
+	private static void heals(List<int[]> low, List<int[]> high, int ticks, int least, int most)
+	{
+		if (least > (low.isEmpty() ? 0 : low.get(low.size() - 1)[1])) low.add(new int[]{ticks, least});
+		while (!high.isEmpty() && high.get(high.size() - 1)[1] >= most) high.remove(high.size() - 1);
+		high.add(new int[]{ticks, most});
+	}
+
+	/**
+	 * A story's positions weighed by what a fight showed: old (null: nothing known) x how well each fits, every period's adding up to 1; log gets every period's likelihood. shift: the clock heals at ticks = position + shift
+	 * (mod period), t0: the first damage. A monster back at full HP lets heals go by unseen, so as many heals as its first damage or more are only a lower bound.
+	 */
+	private static float[] weigh(float[] old, int shift, int t0, List<int[]> low, List<int[]> high, int firstDmg, double[] log)
+	{
+		float[] w = new float[POS[PERIODS.length]];
+		for (int i = 0; i < PERIODS.length; i++)
+		{
+			int p = PERIODS[i], j = Math.floorMod(shift - t0 - 1, p);              // j: ticks from the one after the first damage to this position's first heal
+			double sum = 0;
+			int below = Integer.MAX_VALUE, from = Integer.MIN_VALUE;                      // j must be under this, that many heals by then; and at least this, not one more
+			for (int[] q : low) below = Math.min(below, q[0] - (q[1] - 1) * p);
+			for (int[] q : high) if (q[1] < firstDmg) from = Math.max(from, q[0] - q[1] * p);
+			for (int x = POS[i]; x < POS[i + 1]; x++, j = j + 1 == p ? 0 : j + 1)
+			{
+				boolean fits = j < below && j >= from;
+				double v = (old == null ? 1.0 / p : (1 - BREAK) * old[x] + BREAK / p) * (fits ? 1 : ODD);
+				w[x] = (float) v;
+				sum += v;
+			}
+			for (int x = POS[i]; x < POS[i + 1]; x++) w[x] /= sum;
+			log[i] += Math.log(sum);
+		}
+		return w;
+	}
+
+	boolean lagging;                                                               // LOST TICKS: a gap came, not known yet whether a tick is missing
+
+	/** k ticks went by uncounted, most likely (or the world itself stood still for them): every clock kept from before may stand k ticks earlier in my count now. */
+	void lostTick(int k)
+	{
+		for (Model m : models.values()) if (m.t0 >= 0) m.odd = true;               // the fights going on say nothing about their clocks
+		if (clock == null) return;
+		for (HealClock.Chain c : clock.chains.values()) { c.pos = either(c.pos, k); c.pos2 = either(c.pos2, k); }
+		for (Map.Entry<Integer, HealClock.Rest> e : clock.rests.entrySet()) e.setValue(new HealClock.Rest(e.getValue(), either(e.getValue().pos, k), either(e.getValue().pos2, k)));
+		tells++;
+	}
+
+	/** Half as it was, half k ticks earlier. */
+	private static float[] either(float[] w, int k)
+	{
+		if (w == null) return null;
+		float[] r = new float[w.length];
+		for (int i = 0; i < PERIODS.length; i++) for (int x = 0; x < PERIODS[i]; x++) r[POS[i] + x] = (w[POS[i] + x] + w[POS[i] + Math.floorMod(x + k, PERIODS[i])]) / 2;
+		return r;
+	}
+
+	/** The connection broke off: ticks went by uncounted, so no clock position holds any more. */
+	void lostTicks() { clk(() -> { for (HealClock.Chain c : clock.chains.values()) c.pos = c.pos2 = null; clock.rests.clear(); }); }
+
+	/** Ticks from death (0 HP) to the return, measured per monster id in 950 public recordings (always the same: 96,484 returns, 95% to the tick). */
+	static final Map<Integer, Integer> RETURNS = new HashMap<>();
+	static
+	{
+		for (String e : ("2=17;3=17;4=17;5=17;6=14;7=14;70=75;71=75;72=75;73=75;88=44;89=44;105=20;109=95;110=95;241=36;242=36;260=20;263=20;264=20;265=36;266=36;267=36;268=36;270=35;406=17;408=17;410=17;41" +
+		"1=17;417=17;419=17;423=17;427=17;428=17;429=17;430=17;433=17;434=17;435=17;436=17;437=17;438=17;439=17;440=17;441=17;442=17;443=17;445=17;446=17;447=17;464=27;486=22;487=22;520=27;" +
+		"531=52;791=27;792=27;936=52;937=52;938=52;939=52;940=52;941=52;946=43;955=54;956=20;1277=37;1293=27;1294=27;1297=27;1298=27;1610=152;1612=152;1798=52;1872=22;2005=35;2006=35;2007=3" +
+		"5;2008=35;2018=35;2025=35;2026=35;2027=35;2028=35;2029=35;2030=21;2031=21;2032=21;2078=34;2079=34;2080=34;2081=20;2082=20;2083=20;2085=36;2086=36;2087=36;2088=36;2089=36;2090=36;20" +
+		"91=36;2092=36;2093=36;2095=32;2096=32;2098=34;2099=34;2100=34;2101=34;2102=34;2103=34;2137=17;2138=17;2139=17;2140=17;2141=17;2142=17;2463=32;2464=32;2465=32;2466=32;2467=32;2468=3" +
+		"2;2517=18;2518=18;2519=18;2593=32;2594=32;2595=32;2597=32;2599=32;2601=32;2602=32;2604=32;2606=32;2608=32;2611=32;2834=37;2838=55;2840=32;2841=32;2842=32;2843=22;2919=35;3020=35;30" +
+		"29=40;3030=40;3031=40;3032=40;3033=40;3034=40;3049=37;3050=37;3060=52;3061=52;3064=52;3065=52;3070=52;3071=52;3072=52;3106=27;3108=27;3233=52;3237=52;3269=52;3271=52;3274=52;3286=3" +
+		"7;3287=37;3288=37;3289=37;3292=27;4184=42;4185=55;4501=34;5874=35;5877=35;5935=52;6762=17;6795=17;7206=52;7242=35;7244=35;7245=35;7246=35;7247=35;7248=35;7251=34;7252=34;7257=52;72" +
+		"59=32;7260=32;7261=34;7265=75;7268=32;7277=17;7656=35;7657=35;7664=35;8611=19;8701=52;10374=34;10376=34;10435=21;10722=33;11581=42;11911=52;11916=52;11917=52;11943=52;11944=52;1194" +
+		"6=52;11948=52;11949=52;").split(";")) { int i = e.indexOf('='); RETURNS.put(Integer.valueOf(e.substring(0, i)), Integer.valueOf(e.substring(i + 1))); }
+	}
+
+	private static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }
+
+	/** The ticks a death stops the clock of this type (0: not known): its usual return time, seen twice, less PAUSE. */
+	private int still(int raw)
+	{
+		int[] g = clock.gaps.get(raw);
+		if (g == null || g[1] < 2) { Integer k = RETURNS.get(raw); return k == null ? 0 : k - PAUSE; }
+		return g[0] < 10 ? 0 : g[0] - PAUSE;
+	}
+
+	/** A clock's weights over its positions, laid together modulo g. */
+	private static double[] fold(float[] pos, int i, int shift, int g)
+	{
+		double[] f = new double[g];
+		for (int x = 0; x < PERIODS[i]; x++) f[Math.floorMod(x + shift, g)] += pos[POS[i] + x];
+		return f;
+	}
+	static final double SAME_LOSS = .01;                                           // the same number, but another clock
+
+	/** Back at the measured return time of its type, though this session has not seen that time twice yet: its clock went on, less the ticks it lay dead (null: not so). For the stories alone, 1.0.1's carry rule starts a new chain as ever. */
+	float[] homeAgain(HealClock.Chain c, int raw, boolean second)
+	{
+		float[] at = c == null ? null : c.at(second);
+		if (c == null || c.alive || at == null || c.respawn < 0 || c.raw != raw || c.respawn - c.dead != RETURNS.getOrDefault(raw, 0)) return null;
+		int shift = HealClock.shift(c, PAUSE) + c.respawn - c.dead - PAUSE;
+		float[] w = new float[at.length];
+		for (int i = 0; i < PERIODS.length; i++) for (int x = 0; x < PERIODS[i]; x++) w[POS[i] + Math.floorMod(x + shift, PERIODS[i])] = at[POS[i] + x];
+		return w;
+	}
+
+	/** Where the clock of a monster can stand whose chain starts anew: what its last chain left (SAME CLOCK), else null: nothing known. */
+	float[] again(int idx, int raw, boolean second)
+	{
+		if (idx >= HealClock.STATIC) return null;
+		HealClock.Rest r = clock.rests.get(idx);
+		int still = r != null && r.raw == raw && r.gap >= 10 ? r.gap - PAUSE : still(raw);
+		if (still <= 0) return null;
+		if (r == null || r.raw != raw || r.at(second) == null) return null;
+		float[] w = new float[POS[PERIODS.length]];
+		for (int i = 0; i < PERIODS.length; i++)
+		{
+			int p = PERIODS[i], g = gcd(still, p);
+			double[] f = fold(r.at(second), i, r.shift, g);
+			for (int x = 0; x < p; x++) w[POS[i] + x] = (float) ((1 - SAME_LOSS) * f[x % g] * g / p + SAME_LOSS / p);
+		}
+		return w;
+	}
+
+	static final boolean WORLD = true;
+	/** WORLD CLOCK: how far a monster's clock has drifted from the common start of its world (128 well known clocks in 950 public recordings): 0, 1, 2 .. 8 ticks to one side; the rest anywhere. */
+	private static final double[] DRIFT = {.70, .05, .03, .025, .01, .004, .004, .004, .004};
+	private static final double ANYWHERE = 1 - .70 - 2 * (.05 + .03 + .025 + .01 + 4 * .004);
+	final Map<Integer, String> called = new HashMap<>();                           // raw id -> name
+
+	/** What is known of this monster's own clock (heals at ticks = position + shift), times what the others of its name show (WORLD CLOCK). Only for the question, never kept: the others would count twice. */
+	private float[] blend(Model m, float[] own, int shift)
+	{
+		if (m.idx >= HealClock.STATIC || clock == null) return own;
+		if (second)                                                                   // the second memory: asked seldom, worked out anew
+		{
+			HealClock.Rest r = clock.rests.get(m.idx);
+			int still = r != null && r.raw == m.raw && r.gap >= 10 ? r.gap - PAUSE : still(m.raw);
+			float[] w = still <= 0 ? null : world(m.idx, m.raw, still);
+			return w == null ? own : blend(own, shift, w);
+		}
+		if (m.worldAt != tells)
+		{
+			HealClock.Rest r = clock.rests.get(m.idx);
+			int still = r != null && r.raw == m.raw && r.gap >= 10 ? r.gap - PAUSE : still(m.raw);
+			m.world = still <= 0 ? null : world(m.idx, m.raw, still);
+			m.worldAt = tells;
+		}
+		return m.world == null ? own : blend(own, shift, m.world);
+	}
+
+	private static float[] blend(float[] own, int shift, float[] world)
+	{
+		float[] w = new float[world.length];
+		for (int i = 0; i < PERIODS.length; i++)
+		{
+			int p = PERIODS[i];
+			double sum = 0;
+			for (int x = 0; x < p; x++)
+			{
+				double v = (own == null ? 1.0 / p : own[POS[i] + x]) * world[POS[i] + Math.floorMod(x + shift, p)];
+				w[POS[i] + x] = (float) v;
+				sum += v;
+			}
+			for (int x = 0; x < p; x++) w[POS[i] + x] = sum > 0 ? (float) (w[POS[i] + x] / sum) : 1f / p;
+		}
+		return w;
+	}
+
+	private static double[] drift(double[] f)
+	{
+		int g = f.length;
+		double[] r = new double[g];
+		for (int y = 0; y < g; y++)
+		{
+			double v = DRIFT[0] * f[y] + ANYWHERE / g;
+			for (int d = 1; d < DRIFT.length; d++) v += DRIFT[d] * (f[Math.floorMod(y + d, g)] + f[Math.floorMod(y - d, g)]);
+			r[y] = v;
+		}
+		return r;
+	}
+
+	/** WORLD CLOCK: all clocks of a world were started together, and every death moves one by the same number of ticks. So a monster never met has the others' position modulo gcd(standstill, period), but for some drift. */
+	private float[] world(int idx, int raw, int still)
+	{
+		String name = called.get(raw);
+		if (name == null) return null;
+		List<float[]> pos = new ArrayList<>();
+		List<Integer> shift = new ArrayList<>();
+		for (Map.Entry<Integer, HealClock.Chain> e : clock.chains.entrySet())
+		{
+			HealClock.Chain c = e.getValue();
+			if (e.getKey() != idx && e.getKey() < HealClock.STATIC && c.at(second) != null && name.equals(called.get(c.raw)) && still(c.raw) == still) { pos.add(c.at(second)); shift.add(HealClock.shift(c, PAUSE)); }
+		}
+		for (Map.Entry<Integer, HealClock.Rest> e : clock.rests.entrySet())
+		{
+			HealClock.Rest c = e.getValue();
+			HealClock.Chain on = clock.chains.get(e.getKey());
+			if (e.getKey() != idx && c.at(second) != null && (on == null || on.at(second) == null) && name.equals(called.get(c.raw)) && still(c.raw) == still) { pos.add(c.at(second)); shift.add(c.shift); }
+		}
+		if (pos.isEmpty()) return null;
+		float[] w = new float[POS[PERIODS.length]];
+		for (int i = 0; i < PERIODS.length; i++)
+		{
+			int p = PERIODS[i], g = gcd(still, p);
+			double[] l = new double[g];
+			for (int k = 0; k < pos.size(); k++)
+			{
+				double[] f = drift(fold(pos.get(k), i, shift.get(k), g));
+				for (int y = 0; y < g; y++) l[y] += Math.log(f[y]);
+			}
+			double top = Double.NEGATIVE_INFINITY, sum = 0;
+			for (double v : l) top = Math.max(top, v);
+			for (int y = 0; y < g; y++) sum += l[y] = Math.exp(l[y] - top);
+			for (int y = 0; y < g; y++) l[y] /= sum;
+			l = drift(l);
+			for (int x = 0; x < p; x++) w[POS[i] + x] = (float) (l[x % g] * g / p);
+		}
+		return w;
+	}
+
+	/** Where a story's clock stands for this fight: its shift; the weights of its positions go to pos[0] (null: nothing known). */
+	private int stands(int story, Model m, Tale t, float[][] pos)
+	{
+		HealClock.Chain c = m.sf == null ? null : m.sf.chain;
+		boolean whole = c != null && c.raw == m.raw && clock != null && clock.chains.get(m.idx) == c;
+		int spawn = m.sf == null ? Integer.MIN_VALUE : m.sf.spawn;
+		pos[0] = story == RUNS && whole ? c.at(second) : story == SPAWN && spawn != Integer.MIN_VALUE || story == FIRST && m.t0 >= 0 ? t.pos[story] : null;
+		return story == RUNS && whole ? HealClock.shift(c, PAUSE) : story == SPAWN && spawn != Integer.MIN_VALUE ? spawn : story == FIRST ? m.t0 : 0;
+	}
+
+	/*
+	 * SECOND MEMORY. Monsters that change form when first hit begin a life in the new form with an HP that is worked out, not seen. Such lives tell where a clock stands (the first memory uses them all), but a few are misread and
+	 * speak against the right story. So their types have a second one, taught by the other lives alone. Either may say DEAD; the second has to be twice as sure.
+	 */
+	static final int SECOND = 1 << 29;
+	private boolean second;                                                        // the second memory is asked or taught
+
+	private void teach(Model m, Tale t)
+	{
+		float[][] pos = new float[1][];
+		for (int s = 0; s < 4; s++)
+		{
+			int shift = stands(s, m, t, pos);
+			float[] w = weigh(pos[0], shift, m.t0, m.low, m.high, m.firstDmg, t.log[s]);
+			if (s == RUNS && m.sf != null && m.sf.chain != null) { if (second) m.sf.chain.pos2 = w; else m.sf.chain.pos = w; }   // (a broken chain is never asked again)
+			else if (s == FIRST || s == SPAWN && m.sf != null && m.sf.spawn != Integer.MIN_VALUE) t.pos[s] = w;
+		}
+	}
+
+	private boolean secondSays(Model m, int sum, int spare, int b, int t0)
+	{
+		Tale t = TURNS.contains(called.get(m.raw)) ? tales.get(m.raw | SECOND) : null;
+		if (t == null) return false;
+		second = true;
+		try { return outlives(m, t, sum, spare, b, t0) <= CLOCK_DOUBT / 2; }
+		finally { second = false; }
+	}
+
+	/** A clean kill: k HP came back between its first damage and its death. */
+	private void clockKill(Model m, int k)
+	{
+		Tale t = tales.get(m.raw);
+		if (m.odd || t == null && tales.size() >= 300) return;
+		if (t == null) tales.put(m.raw, t = new Tale(listed.containsKey(m.raw) ? listed.get(m.raw) : clockOf(m.raw)));
+		if (clock != null) for (Map.Entry<Integer, HealClock.Chain> e : clock.chains.entrySet())
+		{
+			HealClock.Chain c = e.getValue();
+			if (!c.alive && c.gone >= 0 && c.respawn < 0 && now - c.gone > HealClock.RESPAWN_GAP) { clock.rest(e.getKey(), c); c.pos = c.pos2 = null; }   // it will not be linked any more
+		}
+		int bars = m.high.size();
+		heals(m.low, m.high, now - m.t0, k, k);
+		teach(m, t);
+		if (TURNS.contains(called.get(m.raw)) && !m.turned)                          // SECOND MEMORY: only lives that did not change form
+		{
+			Tale t2 = tales.get(m.raw | SECOND);
+			if (t2 == null) tales.put(m.raw | SECOND, t2 = new Tale(listed.containsKey(m.raw) ? listed.get(m.raw) : clockOf(m.raw)));
+			second = true;
+			try { teach(m, t2); } finally { second = false; }
+			double high = Double.NEGATIVE_INFINITY;
+			for (double[] l : t2.log) for (double v : l) high = Math.max(high, v);
+			for (double[] l : t2.log) for (int i = 0; i < l.length; i++) l[i] -= high;
+		}
+		double top = Double.NEGATIVE_INFINITY, all = 0;                              // keep the numbers near 0
+		for (double[] l : t.log) for (double v : l) top = Math.max(top, v);
+		for (double[] l : t.log) for (int i = 0; i < l.length; i++) l[i] -= top;
+		double[] w = new double[4];
+		for (int s = 0; s < 4; s++) all += w[s] = (s == RUNS ? START : (1 - START) / 3) * sum(t.log[s]);
+		for (int s = 0; s < 4; s++) w[s] /= all;
+		tell(t, t.off ? new double[]{0, 1, 0, 0} : w);
+		if (debug) log.debug("KPDBG clock npc={} raw={} idx={} regained={} ticks={} bars={} links={} runs={} any={} spawn={} first={} period={} t={}", m.npcId, m.raw, m.idx, k, now - m.t0, bars,
+			m.sf == null || m.sf.chain == null ? -1 : m.sf.chain.links, say(w[RUNS]), say(w[ANY]), say(w[SPAWN]), say(w[FIRST]), best(t.log[RUNS]), now);
+	}
+
+	private static String say(double v) { return String.format(java.util.Locale.ROOT, "%.4f", v); }
+
+	private static int best(double[] log) { int b = 0; for (int i = 1; i < log.length; i++) if (log[i] > log[b]) b = i; return PERIODS[b]; }
+
+	private int tells;                                                             // changes with every kill that counts
+
+	private void tell(Tale t, double[] share)
+	{
+		tells++;
+		for (int s = 0; s < 4; s++) told[s] += (share == null ? 0 : share[s]) - (t.share == null ? 0 : t.share[s]);
+		t.share = share;
+	}
+
+	/** A DEAD by this rule was wrong: silent for this type, and a word against RUNS for the others. */
+	private void clockWrong(int raw) { Tale t = tales.get(raw); if (t != null) { t.off = true; tell(t, new double[]{0, 1, 0, 0}); } }
+
+	private void forgetTale(int raw) { tales.remove(raw | SECOND); Tale t = tales.remove(raw); if (t != null) tell(t, null); }
+
+	/** Heals in the first len ticks after the first damage when the first of them comes j ticks after the start. */
+	private static int beats(int j, int p, int len) { return j >= len ? 0 : (len - 1 - j) / p + 1; }
+
+	/** The latest a hit can land, in ticks after its XP: melee MELEE_TICKS, a shot or spell as long as five clean ones of its kind took and one more (HealClock.flightBound), else PENDING_TICKS. */
+	private int lands(Pending x, boolean quick)
+	{
+		if (quick) return MELEE_TICKS;
+		int f = clock != null ? clock.flightBound(x.fc) : PENDING_TICKS;
+		return x.tick + f < now ? PENDING_TICKS : f;
+	}
+
+	/** All damage it took after a tick. */
+	private static int since(Model m, int tick)
+	{
+		int s = 0;
+		if (m.sf != null) for (int i = m.sf.n - 1; i >= 0 && m.sf.dt[i] > tick; i--) s += m.sf.da[i];
+		return s;
+	}
+
+	/** My weapon and style on one type of monster. */
+	private static long tool(FlightCtx c, int raw) { return (long) raw << 32 | c.weapon * 31L + c.style & 0xffffffffL; }
+
+	/** Balanced: the hits in the air are enough at every healing clock that still has a say (see CLOCK STORIES). */
+	private boolean clockSafe(Model m)
+	{
+		if (!extra() || m.maxHp <= SMALL || misled.contains(m.raw)) return false;
+		Tale t = tales.get(m.raw);
+		if (t == null && clockOf(m.raw) > 0) tales.put(m.raw, t = new Tale(clockOf(m.raw)));   // its period is measured
+		HpInfo h = hpInfo.get(m.raw);
+		Integer rate = listed.get(m.raw);
+		if (t == null || t.off || !m.fresh || m.healed || m.earlyDone || rate != null && rate <= 0 || h != null && (h.heals > 0 || h.broken)) return false;
+		if (lagging || turned >= now - 1 && !m.showing || now - wrongAt <= PENDING_TICKS) return false;                                       // I turned this tick or the last, so this hit may be on another monster
+		Due d = dues.get(m.idx);
+		boolean quick = d != null && !d.hits.isEmpty();                            // only melee hits in the air: they land within MELEE_TICKS
+		if (quick) for (int[] x : d.hits) quick &= x[3] == 1;
+		if (quick) for (Pending x : m.pend) quick &= known(x);
+		int sum = 0, b = now, t0 = m.t0 >= 0 ? m.t0 : now;
+		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, near && onTime(x) ? x.land : x.tick + lands(x, quick)); }
+		int spare = sum - m.hp0();                                                 // so many heals may come before the last hit lands
+		if (spare < 0) return false;
+		if (m.pend.size() == 1 && !m.pend.peekFirst().multi && sum >= m.maxHp) return true;
+		if (m.odd) return false;
+		long asked = ((((now * 131L + sum) * 131L + b) * 131L + m.hp0()) * 131L + m.high.size()) * 131L + tells;   // drawn many times a tick, worked out once
+		int q = near ? 1 : 0;
+		if (asked != m.clockAsked[q]) { m.clockSays[q] = outlives(m, t, sum, spare, b, t0) <= CLOCK_DOUBT || secondSays(m, sum, spare, b, t0); m.clockAsked[q] = asked; }
+		return m.clockSays[q];
+	}
+
+	/** The chance that a monster outlives the hits in the air (sum damage, the last lands by tick b, spare heals may come by then), over all stories, periods and positions. 1: no clock explains what this fight showed. */
+	private double outlives(Model m, Tale t, int sum, int spare, int b, int t0)
+	{
+		// one single hit: the HP it was rolled on (was + the heals by then) is at least its damage. Read exactly and equal to that HP, it was cut there from any of `room` higher rolls (or was that very roll)
+		Pending one = m.pend.size() == 1 ? m.pend.peekFirst() : null;
+		if (one != null && (one.multi || one.left != one.amount || one.tick < t0)) one = null;
+		int was = one == null ? 0 : m.hp0() + since(m, one.tick), room = one == null || one.hi != one.amount || one.fc == null ? 1 : Math.max(1, (int) (biggest.getOrDefault(tool(one.fc, m.raw), 0) * WEAK) - one.amount + 1);
+		float[][] pos = new float[1][];
+		double lives = 0, all = 0, before = 0;
+		for (int s = 0; s < 4; s++)
+		{
+			double[] l = t.log[s].clone();
+			int shift = stands(s, m, t, pos);
+			if (s == RUNS) pos[0] = blend(m, pos[0], shift);
+			float[] w = weigh(pos[0], shift, t0, m.low, m.high, m.firstDmg, l);
+			double start = start(s, t, m.idx);
+			before += start * sum(t.log[s]);
+			for (int i = 0; i < PERIODS.length; i++)
+			{
+				double each = start * Math.exp(l[i]), saved = 0, total = 0;
+				int p = PERIODS[i], j = Math.floorMod(shift - t0 - 1, p);
+				for (int x = POS[i]; x < POS[i + 1]; x++, j = j + 1 == p ? 0 : j + 1)
+				{
+					if (one == null) { total += w[x]; if (j + spare * p < b - t0) saved += w[x]; continue; }   // spare + 1 heals by then
+					int then = beats(j, p, one.tick - t0), had = was + then;         // its HP when that hit was rolled
+					double v = w[x] * (one.amount > had ? ODD : one.amount == had ? room : 1);
+					total += v;
+					saved += one.amount < had ? v : one.amount == had ? v * Math.min(1, (beats(j, p, b - t0) - then) / (double) room) : 0;
+				}
+				all += each * total;
+				lives += each * saved;
+			}
+		}
+		return all > 1e-3 * before ? lives / all : 1;
+	}
+
 	/** Balanced: hpSafe's rule with regens at most every priorPeriod ticks (see REGEN PRIOR), on kinds never seen regen. */
 	boolean priorSafe(Model m)
 	{
@@ -2051,7 +3149,7 @@ final class Brain
 		// only kinds without a learned period: once regens were seen 's period bounds), Safest's rule knows more
 		if (h != null && (h.heals > 0 || h.broken || h.high > 0 || h.p2 > 0)) return false;
 		int sum = 0, b = now;
-		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, x.tick + PENDING_TICKS); }
+		for (Pending x : m.pend) { sum += x.left; b = Math.max(b, landBy(x)); }
 		int u = upper(m, b, p);
 		return sum >= (m.pend.size() == 1 && !m.pend.peekFirst().multi ? Math.min(m.maxHp, u) : u);
 	}
@@ -2189,6 +3287,7 @@ final class Brain
 			if (actual == p.amount || p.cleanAtVerdict) count(m.npcId, p, actual == p.amount);
 			else if (p.counted == 0) neutral(m, p, "mixed");                       // other splats of mine in its window
 		}
+		proof(m, p, actual);
 		if (p.learnable) feed(m.npcId, p.delta, actual);
 	}
 
@@ -2226,6 +3325,7 @@ final class Brain
 		}
 		c[1]++;
 		nMiss++;
+		zeroEnds(npcId);                               // the first contradiction ends the listed 0%
 		missWhy.merge(why + (p.sawSmaller ? "+smaller" : "") + (p.strayTaken > 0 ? "+stray" : "") + (p.multi ? "+multi" : ""), 1, Integer::sum);
 		onProgress.run();
 		resetChain();

@@ -1,3 +1,7 @@
+> **Unfinished experimental branch. Not a release.** This is the last development build ("J57"), kept here for reference.
+> It passed its unit tests and recorded-fight checks, but its performance test, full final check, independent review and
+> in-game test were never finished. The released plugin is on the `main` branch. Development has stopped.
+
 # Kill Predictor
 
 Shows an **estimate** of a monster's HP above its head, read from the Hitpoints XP your hits have already given you,
@@ -23,9 +27,18 @@ where it narrows the choice, the HP shown is exact sooner. It is used only when 
 cannon set up, the skills that moved match your style, one hit that tick). When the two readings disagree, the hit is
 skipped rather than guessed. Your recoil and Vengeance hitsplats are told apart from your own hits.
 
-Before it marks anything, the plugin checks every monster type against your real hitsplats. While a type is being
-checked, the HP text shows "calibrating" after the number (no counts are shown). A type is marked only after enough
-exact matches and no misses.
+The plugin checks every monster type against your real hitsplats. While a type is being checked, the HP text shows
+"calibrating" after the number (no counts are shown). Safest and Fast mark a type only after enough exact matches and no
+misses. **Balanced can be earlier:** where the XP bonus of a type was measured in public recordings (see Data), DEAD may
+appear on your first kill, while the HP text still says "calibrating". The first hit that contradicts that bonus ends this
+for the type.
+
+Balanced also asks *when* a monster can regain HP. It weighs every healing clock that still fits what your fights showed,
+starting from measured ones, reads when a shot will land from the projectile itself, and marks only when the chance that
+the monster outlives your hits is at most 1 in 1,000 by its own count. And it knows a few damages that cannot be rolled:
+every melee or ranged hit that lands on a Loar Shade deals at least 4, on an otherworldly being at least 3, and a
+leaf-bladed battleaxe never deals 6, 13, 20, 26, 33 or 40 to a turoth or kurask. If your XP names such a damage, that was
+all the HP the monster had left.
 
 The HP number over a monster is an **estimate** read from your XP. It is not the same as the DEAD mark, which is only
 drawn under the rules of the kill-mark level you chose (see below). Neither is a promise: a Safest mark is certain only
@@ -35,7 +48,8 @@ under the plugin's stated assumptions (see Assumptions), and it is rare.
 
 When the XP cannot be read reliably, it shows no estimate for that hit. It does not predict:
 
-- in multi-way combat with area attacks: barrage and burst, chinchompas, Venator bow, Hallowfell, scythe, or any magic;
+- in multi-way combat with area attacks: barrage and burst, chinchompas, Venator bow, Hallowfell, scythe, or magic
+  (Balanced reads a spell there if its projectile goes to one single monster);
 - on special attacks or uncertain target switches in the last two ticks. If the previous monster was already dying
   before this tick and the XP drop and end of the tick identify the same untracked monster with no visible health bar, prediction can resume sooner.
 - on Leagues, Deadman and tournament worlds (their XP rules differ), or at 200M Hitpoints XP;
@@ -71,7 +85,7 @@ setting **Kill marks on healing monsters** chooses how sure that has to be:
 | Level | What it does | Measured wrong DEAD marks |
 |---|---|---|
 | **Safest** | Marks only kills that are certain under the plugin's stated assumptions, with no statistics (nothing learned is used). It checks a kill against every HP the monster could have, every XP bonus the monster could plausibly have, every way your hits in the air could land, and HP coming back at any time (no regen table and no "this monster never heals" guess). In practice: one hit of at least the monster's whole HP with a known single-hit weapon. Rare: in the simulations it marked almost nothing. | 0 in the simulations and in the oracle comparison. |
-| **Balanced** (default) | Also marks with the rules learned for that monster type (how quiet it stays, its healing timer once it has been right 3 times in a row with none wrong), and with the Safest check above under the game's usual regen of 1 HP per 100 ticks plus the documented exceptions (banshees, cave crawlers, cave bugs and kurask every 5 ticks; the Horror from the Deep dagannoth every 20; bosses with a healing mechanic count as healers). Sources: [`data/regen.csv`](data/regen.csv), one wiki link per row. A monster type seen regaining HP faster loses the regen rule for good. | 0 in the realistic simulations; 1 in about 7,200 marked fights in a stress test with a healing speed outside what the timer models. Measured only. |
+| **Balanced** (default) | Also marks with the rules learned for that monster type (how quiet it stays, its healing timer once it has been right 3 times in a row with none wrong), and with the Safest check above under the game's usual regen of 1 HP per 100 ticks plus the documented exceptions (banshees, cave crawlers, cave bugs and kurask every 5 ticks; the Horror from the Deep dagannoth every 20; bosses with a healing mechanic count as healers). Sources: [`data/regen.csv`](data/regen.csv), one wiki link per row. A monster type seen regaining HP faster loses the regen rule for good. On top of these it uses the early rules described under How it works, with learned data of their own. | On @RECS@ public recordings used while making it, @WRONG@ of @MARKS@ marks were wrong. In made-up fights with stray XP, recoil, lost ticks and other disturbances mixed in, about @SIM@ in 100. Measured only. |
 | **Fast** | Ignores healing it has not seen yet. The other rules still apply. | About 1 to 1.6 in 100 marks (1 to 2 per 100 fights on monsters that heal). About 55% more marks than Balanced. Measured only. |
 
 The one case Balanced and Fast cannot foresee: a monster type that heals itself with a visible heal splat for the first time,
@@ -92,9 +106,12 @@ If a marked monster survives, that monster type alone steps down one level and e
 - **Balanced** mark wrong: the type's healing timer is thrown away and learned again. A timer that was wrong needs
   twice as many right calls next time. Safest marks keep showing in the meantime.
 - **Safest** mark wrong: the type loses its checked status and is checked again.
+- A mark of one of Balanced's **early rules** wrong: the early rules stop for that type and stay off, also after a restart
+  (a wrong mark from a damage that cannot be rolled stops only that rule). Shift right-click Forget or "Reset learned data"
+  starts them again.
 
 After 100 marks with no mistake, the type moves back up one level. HP text always shows, and Safest marks
-always show. Nothing is ever locked out for good, and nothing waits for a restart.
+always show.
 
 ## Settings
 
@@ -172,6 +189,12 @@ replay three real logged fights through the plugin's logic and compare the resul
 - **`data/regen.csv`** (one row per monster with a documented regeneration rate: name, NPC ids, period, the wiki page it
   comes from, a confidence and a short note). Compiled on 2026-12-13 from the OSRS Wiki pages linked in each
   row (as they read that day); only the facts (ids and tick periods) are taken, with one-line notes in our own words.
+
+- **Tables in the code** (`BonusTable.ZEROS`; `MEASURED`, `CLOCKS` and `RETURNS` in `Brain`), used by Balanced's early rules
+  only. `ZEROS`: NPC ids the OSRS Wiki lists with no XP bonus and whose wiki stats give none by the bonus formula. The other
+  three hold numbers counted by the author in public [RSProx](https://rsprox.net) recordings: the XP bonus of a type, ticks
+  per regained HP by monster name, and ticks from death to return by NPC id. Only these numbers are kept, nothing of a
+  recording itself.
 
 OSRS Wiki content is licensed [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). The two files
 above are derived from it and are credited to the OSRS Wiki and its contributors; they are kept to the minimum facts the

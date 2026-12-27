@@ -199,8 +199,12 @@ final class HealClock
 	static final class Chain
 	{
 		final int raw;
+		float[] pos;                               // CLOCK STORIES: weight of every position of its clock that runs on (null: nothing known)
+		float[] pos2;                              // ... by the lives that did not change form (SECOND MEMORY)
+		float[] at(boolean second) { return second ? pos2 : pos; }
 		int cum, links, kills;                     // clock ticks stopped before this life (gaps summed), links, evidence kills
 		int dead = -1, gone = -1, respawn = -1;    // after a death: its tick, the despawn, the respawn
+		int gap;                                   // SAME CLOCK: ticks from its death to its return, as seen at a link
 		boolean alive;
 		final int[] err = new int[2 * NADJ * H];  // error per (order, adj, P, phase in alive time)
 		final int[] min = new int[2 * NADJ * PN]; // its best per (order, adj, P), as added to the raw id's sum
@@ -212,6 +216,27 @@ final class HealClock
 	final Map<Integer, int[]> carryScore = new HashMap<>();
 	final Map<Integer, int[]> gaps = new HashMap<>();            // raw id -> {its usual respawn gap, times seen}
 	int nLinks, nBreaks, nCarryKills;
+
+	/**
+	 * SAME CLOCK. What stays known of a monster's clock when its chain ends without a proper return (it left view alive, a loading screen, an unusual return). Every death stops the clock for the same
+	 * number of ticks, its return time less PAUSE. So however often it dies unseen, its position stays the same modulo the greatest common divisor of that number and the period: 450 of 450 monsters met twice in
+	 * 950 public recordings (45 by chance).
+	 */
+	static final class Rest
+	{
+		final int raw, shift, gap;
+		final float[] pos, pos2;
+		Rest(Chain c) { raw = c.raw; shift = shift(c, Brain.PAUSE); gap = c.gap; pos = c.pos; pos2 = c.pos2; }
+		Rest(Rest r, float[] w, float[] w2) { raw = r.raw; shift = r.shift; gap = r.gap; pos = w; pos2 = w2; }
+		float[] at(boolean second) { return second ? pos2 : pos; }
+	}
+	static final int STATIC = 33000;                             // numbers of the monsters that belong to the map: they keep their number for good, made ones have higher numbers and hand them on
+	final Map<Integer, Rest> rests = new HashMap<>();            // NPC index -> the rest of its last chain (this session)
+
+	void rest(int idx, Chain c)
+	{
+		if (c != null && (c.pos != null || c.pos2 != null) && idx < STATIC && (rests.size() < 400 || rests.containsKey(idx))) rests.put(idx, new Rest(c));
+	}
 
 	/** Is gap (respawn - death) this id's usual one? The first gap seen is only noted; a different one replaces a gap seen once. */
 	boolean usualGap(int raw, int gap)
@@ -226,12 +251,17 @@ final class HealClock
 	{
 		Chain c = chains.remove(idx);
 		if (c == null) return;
+		rest(idx, c);
 		if (c.dead >= 0 || c.links > 0) nBreaks++;
 		if (logging() && c.kills > 0) emit("CLOCK carry-break raw=" + c.raw + " idx=" + idx + " why=" + why + " links=" + c.links + " t=" + brain.now);
 	}
 
 	/** A loading screen (the plugin drops every model without a despawn): every chain breaks. */
-	void loading() { chains.clear(); }
+	void loading()
+	{
+		for (Map.Entry<Integer, Chain> e : chains.entrySet()) rest(e.getKey(), e.getValue());
+		chains.clear();
+	}
 
 	/** The monster was seen dead (bar 0): its chain waits for the respawn. */
 	private void carryDead(Model m, int now)
@@ -241,7 +271,7 @@ final class HealClock
 		c.alive = false; c.dead = now; c.gone = -1; c.respawn = -1;
 	}
 
-	private static int shift(Chain c, int adj) { return c.cum - c.links * adj; }
+	static int shift(Chain c, int adj) { return c.cum - c.links * adj; }
 
 	/** A clean kill (HealClock.kill): its errors per absolute phase e go to its chain at the phase in alive time. */
 	private void carryKill(Model m, ClockFight f, int[] e)
@@ -453,7 +483,7 @@ final class HealClock
 		// own rule only: nothing is counted per session
 		refutedLogged.removeIf(s -> s.startsWith("global:"));
 		lastGone.clear(); spawnAt.clear();
-		chains.clear();                                // carry: client ticks start over, the NPCs are new ones
+		chains.clear(); rests.clear();                 // carry: client ticks start over, the NPCs are new ones
 	}
 
 	void spawned(int idx, int tick)
@@ -478,14 +508,18 @@ final class HealClock
 		Chain c = chains.get(idx);
 		if (c != null && !c.alive && c.respawn >= 0 && c.raw == m.raw && usualGap(m.raw, c.respawn - c.dead))
 		{
+			if (c.respawn - c.dead < 10) c.pos = c.pos2 = null;     // CLOCK STORIES: too soon for a return (real ones took 14 to 54 ticks), another monster has this number
+			c.gap = c.respawn - c.dead;
 			c.cum += c.respawn - c.dead; c.links++; c.alive = true; nLinks++;
 			if (logging()) emit("CLOCK carry-link raw=" + m.raw + " idx=" + idx + " gap=" + (c.respawn - c.dead) + " links=" + c.links + " t=" + brain.now);
 		}
 		else
 		{
 			if (c != null && c.dead >= 0) nBreaks++;
+			float[] on = brain.homeAgain(c, m.raw, false), on2 = brain.homeAgain(c, m.raw, true);
+			rest(idx, c);
 			c = null;
-			if (chains.size() < MAX_IDS) { c = new Chain(m.raw); c.alive = true; chains.put(idx, c); }
+			if (chains.size() < MAX_IDS) { c = new Chain(m.raw); c.alive = true; c.pos = on != null ? on : brain.again(idx, m.raw, false); c.pos2 = on2 != null ? on2 : brain.again(idx, m.raw, true); chains.put(idx, c); }
 			else chains.remove(idx);
 		}
 		f.chain = c;
@@ -688,7 +722,7 @@ final class HealClock
 		HpInfo hi = brain.hpInfo.get(m.raw);
 		if (f == null || hi == null || hi.heals > 0 || hi.broken || f.n == 0) return;
 		int t = m.lastSplat;
-		if (m.strays > 0 || m.noisy)
+		if (m.strays > 0 || m.noisy || m.foreign)
 		{
 			// carry only: a kill with a thrall or recoil splat about still shows the HP when the killing splat
 			// landed (if it was that tick's only splat) and the splat-tick bars; not the killing hit's XP (pairing)
@@ -737,6 +771,12 @@ final class HealClock
 	{
 		int[] e = new int[2 * H], out = new int[1];
 		int end = upTo == Integer.MAX_VALUE ? f.lastTick() : upTo;
+		for (int[][] q : ASKED)
+			if (q[0][0] == max && q[0][1] == end && (hp == null || q[8] != null) && same(q[1], f.dt, f.n) && same(q[2], f.da, f.n) && same(q[3], f.ot, f.no) && same(q[4], f.ok, f.no) && same(q[5], f.olo, f.no) && same(q[6], f.ohi, f.no))
+			{
+				if (hp != null) System.arraycopy(q[8], 0, hp, 0, 2 * H);
+				return q[7].clone();
+			}
 		for (int o = 0; o < 2; o++)
 			for (int p = PMIN; p <= PMAX; p++)
 				for (int c = 0; c < p; c++)
@@ -745,7 +785,19 @@ final class HealClock
 					e[i] = walk(f, max, p, c, o == 0, end, false, out);
 					if (hp != null) hp[i] = out[0];
 				}
+		if (ASKED.size() >= 4) ASKED.removeLast();
+		ASKED.addFirst(new int[][]{{max, end}, Arrays.copyOf(f.dt, f.n), Arrays.copyOf(f.da, f.n), Arrays.copyOf(f.ot, f.no), Arrays.copyOf(f.ok, f.no), Arrays.copyOf(f.olo, f.no), Arrays.copyOf(f.ohi, f.no), e.clone(), hp == null ? null : Arrays.copyOf(hp, 2 * H)});
 		return e;
+	}
+
+	/** The last few answers of table(), for both copies (client thread only). */
+	private static final java.util.ArrayDeque<int[][]> ASKED = new java.util.ArrayDeque<>();
+
+	private static boolean same(int[] was, int[] is, int n)
+	{
+		if (was.length != n) return false;
+		for (int i = n - 1; i >= 0; i--) if (was[i] != is[i]) return false;
+		return true;
 	}
 
 	/**
@@ -763,7 +815,12 @@ final class HealClock
 			int t = upTo;
 			if (di < f.n) t = Math.min(t, f.dt[di]);
 			if (oi < f.no) t = Math.min(t, f.ot[oi]);
-			while (nr < t) { if (hp > 0 && hp < max) hp++; nr += p; }
+			if (nr < t)
+			{
+				long k = (t - nr + p - 1) / p;                    // heals before t
+				if (hp > 0 && hp < max) hp = (int) Math.min(max, hp + k);
+				nr += k * p;
+			}
 			boolean reg = nr == t;
 			if (reg && pre) { if (hp > 0 && hp < max) hp++; nr += p; }
 			while (oi < f.no && f.ot[oi] == t && f.ok[oi] == LAND) { err += dist(hp, f.olo[oi], f.ohi[oi]); oi++; }

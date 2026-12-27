@@ -17,11 +17,15 @@ final class Pending
 	int holdUntil = -1; String holdWhy;               // a clean contradiction waits for the end of its window
 	int[] alt = new int[0];                            // damages the same drop allowed at a higher bonus (null: unknown)
 	int[] altDown = new int[0];                        // ... and one step lower
+	StyleXp.Input sec; boolean ran, over, turned;              // its combat XP; judged by proof() before; names more than the monster could have left; I had only just turned to it
 	FlightCtx fc; boolean flown;                       // the healing clock only how it was attacked, flight timed
+	long way = -1;                                     // weapon, shot, distance and flight of it
+	int land, raw = -1;                                // the tick it lands (LANDING), and the type it was for, if that tick is known
 
 	Pending(int amount, int delta, int seq, boolean exact, boolean multi, int tick)
 	{
 		this.amount = amount; this.left = amount; this.delta = delta; this.seq = seq; this.exact = exact;
 		this.multi = multi; this.tick = tick; this.learnable = !multi;
+		this.land = tick + Brain.PENDING_TICKS;
 	}
 }

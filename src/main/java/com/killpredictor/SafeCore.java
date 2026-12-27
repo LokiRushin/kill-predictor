@@ -106,7 +106,7 @@ final class SafeCore
 	{
 		final Object actor; final int id, max;
 		String broken;                 // abstain for the rest of this life (reason)
-		boolean ended, healed, mark;
+		boolean ended, healed, mark, said;                 // said: it was marked DEAD once
 		String why = "new";            // the last decision's reason
 		final Atk[] atk = new Atk[MAX_ATK];
 		int nAtk;
@@ -640,6 +640,15 @@ final class SafeCore
 	 */
 	private void closure(Life L, int tick)
 	{
+		keyP = period(L); keyL = L;
+		try { closeOver(L, tick); } finally { keyL = null; }
+	}
+
+	/** The life whose worlds are being merged and its regen period: nothing in closeOver() or mergeWorlds() can change it, and key() asks for it once per world. */
+	private Life keyL; private int keyP;
+
+	private void closeOver(Life L, int tick)
+	{
 		int P = period(L);
 		boolean healOk = heals(L);
 		Map<Long, W> map = new HashMap<>();
@@ -830,7 +839,7 @@ final class SafeCore
 			if (survives(L, w, tick, P, healOk)) { L.why = "survives"; return; }
 		}
 		if (!alive) { L.broken = "nolive"; L.why = "abstain:nolive"; return; }   // not flagged dying: a premise failed (or the flag lags)
-		L.mark = true;
+		L.mark = L.said = true;
 		L.why = "DEAD";
 	}
 
@@ -920,7 +929,7 @@ final class SafeCore
 	 */
 	private int sinceKey(Life L, W w)
 	{
-		int P = period(L);
+		int P = L == keyL ? keyP : period(L);
 		if (P <= 1 || P >= INF) return 0xffff;
 		if (w.since >= P) return 0xfffe;
 		return w.since / Math.max(1, P / 8);
@@ -954,6 +963,12 @@ final class SafeCore
 	}
 
 	private void mergeAll(Life L)
+	{
+		keyP = period(L); keyL = L;
+		try { mergeWorlds(L); } finally { keyL = null; }
+	}
+
+	private void mergeWorlds(Life L)
 	{
 		Map<Long, W> map = new HashMap<>();
 		for (W w : L.ws) map.merge(key(L, w), w, (a, b) -> hull(L, a.copy(), b));

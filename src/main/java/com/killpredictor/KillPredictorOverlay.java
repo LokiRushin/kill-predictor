@@ -65,10 +65,10 @@ class KillPredictorOverlay extends Overlay
 		// no count where it cannot move: in raids with "Predict inside raids" off no hit is checked
 		boolean showCount = cShowProgress && cMarkDead && plugin.enabledHere();
 		if (look.font != null) g.setFont(look.font);
-		for (Map.Entry<Integer, Model> en : plugin.brain.models.entrySet())
+		for (Map.Entry<Integer, Model> en : plugin.view().entrySet())
 		{
 			Model m = en.getValue();
-			NPC n = plugin.npcs.get(en.getKey());
+			NPC n = plugin.npcOf(en.getKey());
 			if (n == null || m.unreliable || plugin.dying(n)) continue;
 			if (cMarkDead && plugin.shownDead(en.getKey()))
 			{

@@ -7,6 +7,7 @@ package com.killpredictor;
 final class FlightCtx
 {
 	final int weapon, style, anim, dist;
+	boolean swapped;                // my equipment changed in that tick or the one before
 	int proj = -1, projLand = -1;   // my projectile at the target fired that tick (id), ticks from the XP to its end
 	FlightCtx(int weapon, int style, int anim, int dist) { this.weapon = weapon; this.style = style; this.anim = anim; this.dist = dist; }
 	FlightCtx proj(int id, int land) { proj = id; projLand = land; return this; }

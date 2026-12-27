@@ -26,6 +26,7 @@ import net.runelite.api.ItemContainer;
 import net.runelite.api.KeyCode;
 import net.runelite.api.MenuAction;
 import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.ParamID;
 import net.runelite.api.Player;
 import net.runelite.api.Projectile;
@@ -378,9 +379,89 @@ public class KillPredictorPlugin extends Plugin
 	/** The local player (the overlay's predicted hit splat over me). */
 	Player localPlayer() { return client.getLocalPlayer(); }
 
+	/*
+	 * Lost ticks: a gap of 45 client cycles or more between two game ticks is a late tick (the next ones come early) or a burst that brought two server ticks as one. After two more ticks the sum tells.
+	 */
+	private int lastCycle = -1, lagSum, lagWatch;
+	static java.util.function.IntSupplier WALL = () -> (int) (System.nanoTime() / 20_000_000L);   // real time in steps of 20 ms; tests put their own in
+
+	/** The early DEAD rules live in a second copy with its own learned data. This one keeps to the proven rules at every level, whatever the other one learned. */
+	KillPredictorPlugin more;
+
+	private boolean asked() { return more != null && brain.healMode == Brain.BALANCED && !brain.raidOnlyCore; }
+
+	/** The monster of an index: mine, or one only the second copy reads (this one reads no spell in multi-way combat). */
+	NPC npcOf(int idx)
+	{
+		NPC n = npcs.get(idx);
+		return n != null || !asked() ? n : more.npcs.get(idx);
+	}
+
+	/** What the overlay goes through: my own monsters, and those the second copy says are DEAD. */
+	Map<Integer, Model> view()
+	{
+		if (!asked() || !config.markDead()) return brain.models;
+		Map<Integer, Model> v = null;
+		for (Map.Entry<Integer, Model> e : more.brain.models.entrySet())
+			if (more != null && !e.getValue().unreliable && moreSays(e.getKey())) { if (v == null) v = new HashMap<>(brain.models); v.put(e.getKey(), e.getValue()); }
+		return v == null ? brain.models : v;
+	}
+
+	/** A fault in the second copy ends it, never the first one (like the party). */
+	private void plus(Runnable r)
+	{
+		if (more == null) return;
+		try { r.run(); }
+		catch (RuntimeException e) { log.warn("Kill Predictor: added rules stopped", e); more = null; }
+	}
+
+	static List<String> takenOver() { return Arrays.asList(KEY_TRUSTED, KEY_PROGRESS, KEY_HP, KEY_CLOCK, KEY_CARRY, KEY_RECOVERY, KEY_PRIOR, KEY_SAFE, KEY_EARLY); }
+
+	/** Made by hand, not by Guice: it gets only the fields it needs. It is never registered on the event bus, draws nothing and has no party (startUp returns before them): this copy hands it every event. */
+	private void startMore()
+	{
+		if (brain.plus) return;
+		Store base = store;
+		more = new KillPredictorPlugin();
+		more.client = client; more.npcManager = npcManager; more.config = config; more.clientThread = clientThread; more.npcUtil = npcUtil;
+		more.brain.plus = true;
+		if (base.get("plus.begun") == null)                // once: it starts from what was learned before there was a second copy
+		{
+			for (String k : takenOver()) { String v = base.get(k); if (v != null && base.get("plus." + k) == null) base.set("plus." + k, v); }   // a new settings profile may already hold stops
+			base.set("plus.begun", "1");
+		}
+		more.store = new Store()
+		{
+			@Override public String get(String k) { String v = base.get("plus." + k); return v != null || takenOver().contains(k) ? v : base.get(k); }
+			@Override public void set(String k, String v) { if (!k.equals("forgetAll")) base.set("plus." + k, v); }
+			@Override public String getProfile(String k) { String v = base.getProfile("plus." + k); return v == null ? base.getProfile(k) : v; }
+			@Override public void setProfile(String k, String v) { base.setProfile("plus." + k, v); }
+		};
+		plus(() -> more.startUp());
+	}
+
+	private final Map<Integer, Model> begun = new HashMap<>();       // marks of the second copy that began with an added rule
+
+	private boolean moreSays(int idx)
+	{
+		boolean[] says = {false};
+		plus(() -> says[0] = moreMarks(idx));
+		return says[0];
+	}
+
+	private boolean moreMarks(int idx)
+	{
+		Model m = more.brain.models.get(idx);
+		if (m == null || !more.shownDead(idx) || brain.bonusFor(m.npcId) != more.brain.bonusFor(m.npcId)) { begun.remove(idx); return false; }
+		if (!m.added && begun.get(idx) != m && !more.brain.storySafe(m)) return false;   // its own rules and the landing rule only where the clock stories agree
+		begun.put(idx, m);
+		return true;
+	}
+
 	/** What the overlay and the menu tint show as dead. */
 	boolean shownDead(int idx)
 	{
+		if (asked() && more.npcs.get(idx) == npcOf(idx) && moreSays(idx)) return true;
 		// one gate (Brain.shown): Safest shows only the core's current verdicts, raids no party marks; a party mark only on
 		// the very NPC the teammate's hit was resolved to (view + actor)
 		return brain.shown(idx, party != null && cPartyMarks && party.showing(idx) && partyActor.get(idx) != null
@@ -457,7 +538,7 @@ public class KillPredictorPlugin extends Plugin
 	// plugin stop and client exit), never on every hit. Forget and reset are written at once.
 	static final int SAVE_TICKS = 50;
 	static final String KEY_TRUSTED = "trusted", KEY_PROGRESS = "progress", KEY_HP = "hpinfo", KEY_CLOCK = "healclock", KEY_RECOVERY = "recovery",
-		KEY_CARRY = "healcarry", KEY_PRIOR = "healprior";
+		KEY_CARRY = "healcarry", KEY_PRIOR = "healprior", KEY_EARLY = "earlyoff";
 	Store store = new Store()
 	{
 		@Override public String get(String key) { return configManager.getConfiguration(GROUP, key); }
@@ -471,7 +552,11 @@ public class KillPredictorPlugin extends Plugin
 	};
 	private boolean dirty;
 	private int lastSave = -1;
-	private String lastClock = "", lastRecovery = "", lastCarry = "", lastPrior = "";
+
+	/** The second copy always works at Balanced. */
+	private int level() { return brain.plus ? Brain.BALANCED : config.healMarks().ordinal(); }
+
+	private String lastClock = "", lastRecovery = "", lastCarry = "", lastPrior = "", lastEarly;
 
 	private String stored(String key)
 	{
@@ -485,6 +570,8 @@ public class KillPredictorPlugin extends Plugin
 		final int delta, tick, weapon, anim, spec; final NPC npc; final boolean maxed;
 		int raw = -1, gen;                               // (item 4): the form and life it was seen with
 		int style = -1, wtype = -1; boolean defCast;     // the style slot, weapon type and defensive autocast at the drop
+		int land, shot = -1;                             // ticks until its shot lands, read from the shot itself; 0: no shot seen; the shot's id, -2: more than one
+		boolean one;                                     // its shot names one single monster: no burst, barrage or area weapon
 		Drop(int delta, int tick, NPC npc, int weapon, int anim, int spec, boolean maxed)
 		{
 			this.delta = delta; this.tick = tick; this.npc = npc; this.weapon = weapon; this.anim = anim; this.spec = spec; this.maxed = maxed;
@@ -528,7 +615,7 @@ public class KillPredictorPlugin extends Plugin
 		brain.loadTrusted(stored(KEY_TRUSTED));
 		brain.setLearn(config.learnBonus());
 		brain.debug = config.detailLog();
-		brain.healMode = config.healMarks().ordinal();
+		brain.healMode = level();
 		brain.onTrustChange = () -> dirty = true;
 		brain.loadProgress(stored(KEY_PROGRESS));
 		brain.loadHp(stored(KEY_HP));
@@ -546,14 +633,19 @@ public class KillPredictorPlugin extends Plugin
 		brain.loadSafeBad(stored(KEY_SAFE));                // ids the proven core no longer trusts (saved)
 		lastSafe = stored(KEY_SAFE);
 		brain.onSafeBad = () -> dirty = true;
+		brain.loadEarlyOff(stored(KEY_EARLY));              // types whose early rules a mistake has stopped (saved)
+		lastEarly = stored(KEY_EARLY);
+		brain.onStop = () -> { if (brain.plus) { dirty = true; lastSave = -1; } };   // written at the end of this tick
 		brain.regenDefault = REGEN_DEFAULT;
 		brain.onPrior = () -> dirty = true;
 		updateClock();
 		// lists from before v3 were loaded as empty; store the empty v3 lists once so the old ones are gone
 		if (!stored(KEY_TRUSTED).startsWith(Brain.SAVED_V3) || !stored(KEY_PROGRESS).startsWith(Brain.SAVED_V3)) saveAll();
+		startMore();
 		if (config.forgetAll()) forgetAll();                // ticked while the plugin was off
 		needSeed = true;
 		clientThread.invoke(this::seedSkills);              // (item 3)
+		if (brain.plus) return;                             // no party, no overlay of its own
 		// the two party message types (unknown types are dropped by the websocket client), the party service seam
 		if (wsClient != null) { wsClient.registerMessage(KpPartyHit.class); wsClient.registerMessage(KpPartyHello.class); }
 		if (partyService != null && link == null)
@@ -575,6 +667,8 @@ public class KillPredictorPlugin extends Plugin
 	{
 		if (!tenthsPending) saveTenths();
 		flush();
+		plus(() -> more.flushAll());
+		more = null; begun.clear();
 		if (wsClient != null) { wsClient.unregisterMessage(KpPartyHit.class); wsClient.unregisterMessage(KpPartyHello.class); }
 		party = null; partyFault = null; shared.clear();
 		overlayManager.remove(overlay);
@@ -591,7 +685,7 @@ public class KillPredictorPlugin extends Plugin
 	 */
 	void updateClock()
 	{
-		boolean want = config.healMarks() != KillPredictorConfig.HealMarks.SAFEST;
+		boolean want = level() != Brain.SAFEST;
 		if (want && brain.clock == null)
 		{
 			HealClock sh = new HealClock(brain);
@@ -618,19 +712,24 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged e)
 	{
+		plus(() -> more.onConfigChanged(e));
 		if (!GROUP.equals(e.getGroup())) return;               // own saved keys (trusted, progress, ...) fall through below
 		if (overlay != null) overlay.refresh();
 		cacheSettings();
 		if ("learnBonus".equals(e.getKey())) clientThread.invoke(() -> brain.setLearn(config.learnBonus()));
 		else if ("detailLog".equals(e.getKey())) clientThread.invoke(() -> { brain.debug = config.detailLog(); updateClock(); });
-		else if ("healMarks".equals(e.getKey())) clientThread.invoke(() -> { brain.healMode = config.healMarks().ordinal(); updateClock(); });
+		else if ("healMarks".equals(e.getKey())) clientThread.invoke(() -> { brain.healMode = level(); updateClock(); });
+		else if ((brain.plus ? "plus." + KEY_EARLY : KEY_EARLY).equals(e.getKey())) clientThread.invoke(this::keepStops);
 		else if ("forgetAll".equals(e.getKey()) && "true".equals(e.getNewValue())) clientThread.invoke(this::forgetAll);
 	}
+
+	private void flushAll() { if (!tenthsPending) saveTenths(); flush(); }
 
 	/** the client is closing (plugins are not always stopped first): write what is not saved yet. */
 	@Subscribe
 	public void onClientShutdown(ClientShutdown e)
 	{
+		plus(() -> more.onClientShutdown(e));
 		if (!tenthsPending) saveTenths();
 		flush();
 	}
@@ -645,11 +744,36 @@ public class KillPredictorPlugin extends Plugin
 		log.debug("Kill Predictor: all kill data forgotten");
 	}
 
+	/** The settings profile may have changed under the running plugin. Its stopped types count too, and are never written over. */
+	private void joinStops()
+	{
+		String is = stored(KEY_EARLY);
+		if (is.equals(lastEarly)) return;
+		brain.joinEarlyOff(is);
+		lastEarly = is;
+	}
+
+	/**
+	 * The stops are saved before what was learned: RuneLite may write its file between two keys, or change the profile there. They go with every save (a mark at the end makes an unchanged list a new value),
+	 * because RuneLite never repeats a write or an upload that failed.
+	 */
+	private void saveStops()
+	{
+		joinStops();
+		String eo = brain.saveEarlyOff();
+		if (brain.plus && eo.equals(lastEarly) && eo.length() > Brain.SAVED_E1.length()) eo += "#;";
+		if (!eo.equals(lastEarly)) { lastEarly = eo; store.set(KEY_EARLY, eo); }
+	}
+
+	/** Another list is stored than the one I saved last: another profile was loaded. */
+	private void keepStops() { if (!stored(KEY_EARLY).equals(lastEarly)) saveStops(); }
+
 	/** Writes the saved data if anything changed since the last write. */
 	void flush()
 	{
 		if (!dirty) return;
 		dirty = false;
+		saveStops();
 		String t = brain.saveTrusted();
 		if (!t.equals(stored(KEY_TRUSTED))) store.set(KEY_TRUSTED, t);
 		String p = brain.saveProgress();
@@ -669,6 +793,7 @@ public class KillPredictorPlugin extends Plugin
 		if (!pr.equals(lastPrior)) { lastPrior = pr; store.set(KEY_PRIOR, pr); }
 		String sb = brain.saveSafeBad();
 		if (!sb.equals(lastSafe)) { lastSafe = sb; store.set(KEY_SAFE, sb); }
+		keepStops();
 	}
 
 	/** Writes every saved list now (forget, reset, the one-time v3 upgrade). */
@@ -691,6 +816,8 @@ public class KillPredictorPlugin extends Plugin
 		store.set(KEY_PRIOR, lastPrior);
 		lastSafe = brain.saveSafeBad();
 		store.set(KEY_SAFE, lastSafe);
+		lastEarly = brain.saveEarlyOff();
+		store.set(KEY_EARLY, lastEarly);
 	}
 
 	/** D3, one kind: Shift + right-click a monster that Kill Predictor knows something about. */
@@ -706,8 +833,10 @@ public class KillPredictorPlugin extends Plugin
 		int k = kindOf(npc, max), raw = npc.getId();
 		if (!brain.knows(k) && !brain.hpInfo.containsKey(raw)) return;
 		client.getMenu().createMenuEntry(-1).setOption("Forget kill data").setTarget(e.getTarget()).setType(MenuAction.RUNELITE)
-			.onClick(me -> { brain.forget(k); brain.forgetHp(raw); forgetClock(raw); saveAll(); log.debug("Kill Predictor: kill data forgotten for {}", npc.getName()); });
+			.onClick(me -> { forget(k, raw); plus(() -> more.forget(k, raw)); log.debug("Kill Predictor: kill data forgotten for {}", npc.getName()); });
 	}
+
+	private void forget(int k, int raw) { brain.forget(k); brain.forgetHp(raw); forgetClock(raw); saveAll(); }
 
 	/**
 	 * "Tint menu name" (after Kill Shot's MenuTint, BSD-2): every menu entry on a monster marked dead shows its name in
@@ -718,7 +847,7 @@ public class KillPredictorPlugin extends Plugin
 	{
 		if (!config.menuTint() || !config.markDead()) return;
 		NPC npc = e.getMenuEntry().getNpc();
-		if (npc == null || npcs.get(npc.getIndex()) != npc || !shownDead(npc.getIndex())) return;
+		if (npc == null || npcOf(npc.getIndex()) != npc || !shownDead(npc.getIndex())) return;
 		String t = tint(e.getMenuEntry().getTarget(), config.deadColour());
 		if (t != null) e.getMenuEntry().setTarget(t);
 	}
@@ -766,6 +895,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onItemContainerChanged(ItemContainerChanged e)
 	{
+		plus(() -> more.onItemContainerChanged(e));
 		if (e.getContainerId() == InventoryID.WORN) weaponSince = client.getTickCount();
 	}
 
@@ -800,8 +930,12 @@ public class KillPredictorPlugin extends Plugin
 
 	private int maxHp(NPC n)
 	{
+		// RuneLite's list, and the game's own value where the list has none (right in 51,446 of 51,455 recorded kills)
 		Integer m = npcManager.getHealth(n.getId());
-		return m == null ? 0 : m;
+		NPCComposition c = n.getTransformedComposition();
+		int[] st = c == null ? null : c.getStats();
+		if (m != null || !brain.extra() || st == null || st.length < 6 || st[3] <= 1 || !Arrays.asList(c.getActions()).contains("Attack")) return m == null ? 0 : m;
+		return st[3];
 	}
 
 	/**
@@ -852,6 +986,10 @@ public class KillPredictorPlugin extends Plugin
 		if (Brain.scriptedHeal(n.getName())) brain.scripted.add(n.getId());   // (fixes, item 5): scripted self-healers
 		if (Brain.noPeriodCert(n.getName())) brain.noCert.add(n.getId());     // no regen period certificate
 		if (b != null && k != n.getId()) brain.kinds.put(k, b);
+		brain.seesZero(n.getId(), k);
+		brain.seesBonus(n.getId(), k);
+		brain.seesClock(n.getId(), n.getName());
+		if (n.getName() != null) brain.called.put(n.getId(), n.getName());
 		if (b == null && max > 0 && max <= Brain.SMALL_HP && lvl > 0 && lvl <= Brain.SMALL_LEVEL) brain.small.add(k);
 		return k;
 	}
@@ -871,6 +1009,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onStatChanged(StatChanged e)
 	{
+		plus(() -> more.onStatChanged(e));
 		Skill sk = e.getSkill();
 		if (sk != Skill.HITPOINTS)
 		{
@@ -907,6 +1046,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onFakeXpDrop(FakeXpDrop e)
 	{
+		plus(() -> more.onFakeXpDrop(e));
 		// (item 2): at 200M the attack's own XP comes as a fake drop too: it still shows an attack
 		if (Arrays.asList(OTHER_COMBAT).contains(e.getSkill())) { skillTick.put(e.getSkill(), client.getTickCount()); combatXp(e.getSkill(), e.getXp()); xpMaxed = true; coreMaxed = true; return; }
 		if (e.getSkill() != Skill.HITPOINTS) return;
@@ -1023,6 +1163,11 @@ public class KillPredictorPlugin extends Plugin
 		return false;
 	}
 
+	/** Every monster of the Fractured Archive (the ids between its first and its last one). Around any of them the added rules are silent; the proven ones go by RAID_IDS as before. */
+	static final int ARCHIVE_FIRST = 16640, ARCHIVE_LAST = 16691;
+
+	private static boolean archive(int id) { return id >= ARCHIVE_FIRST && id <= ARCHIVE_LAST; }
+
 	/** The core's batch for the tick that just ended: bars, the attack context, the HUD, then commit. */
 	private void coreTick(NPC target)
 	{
@@ -1032,9 +1177,9 @@ public class KillPredictorPlugin extends Plugin
 		coreHudNpc = hn; coreHudHp = hh; coreHudMax = hm;
 		boolean inRaid = client.getVarbitValue(VarbitID.RAIDS_CLIENT_INDUNGEON) != 0 || client.getVarbitValue(VarbitID.TOB_CLIENT_PARTYSTATUS) > 1
 			|| client.getVarbitValue(VarbitID.TOA_CLIENT_PARTYSTATUS) != 0;
-		for (NPC n : npcs.values()) if (!inRaid && n != null && RAID_IDS.contains(n.getId())) inRaid = true;
+		for (NPC n : npcs.values()) if (!inRaid && n != null && (brain.plus && archive(n.getId()) || RAID_IDS.contains(n.getId()))) inRaid = true;
 		// both collections pre-scanned, so no life is certified before the raid is known
-		for (NPC n : coreTracked.keySet()) if (!inRaid && RAID_IDS.contains(n.getId())) inRaid = true;
+		for (NPC n : coreTracked.keySet()) if (!inRaid && (brain.plus && archive(n.getId()) || RAID_IDS.contains(n.getId()))) inRaid = true;
 		brain.raidOnlyCore = inRaid;
 		int hudN = hn > 0 ? hudOwners(hn) : 0;
 		// the HUD max certifies only an owner that held the HUD alone when it last changed (fresh evidence on this tick's
@@ -1061,7 +1206,9 @@ public class KillPredictorPlugin extends Plugin
 		boolean magicMaxed = client.getSkillExperience(Skill.MAGIC) >= MAX_XP;
 		boolean magic = !drops.isEmpty() && (Integer.valueOf(drops.get(0).tick).equals(skillTick.get(Skill.MAGIC))
 			|| !skillXp.containsKey(Skill.MAGIC) && !magicMaxed);
-		boolean area = client.getVarbitValue(VarbitID.MULTIWAY_INDICATOR) == 1 && magic;
+		boolean one = !drops.isEmpty();
+		for (Drop d : drops) one &= d.one;
+		boolean area = client.getVarbitValue(VarbitID.MULTIWAY_INDICATOR) == 1 && magic && !one;
 		// a powered staff's Magic rate (2 per damage; defensive 4/3 + 1 Defence = 70/3 tenths), else Magic is unread
 		int mn = 0, md = 0;
 		if (!drops.isEmpty())
@@ -1122,6 +1269,38 @@ public class KillPredictorPlugin extends Plugin
 	}
 	private final Map<Integer, NPC> bookedOn = new HashMap<>();   // NPC index -> the monster my drops were booked on
 
+	/**
+	 * When does it land? The shot fired this tick waits in the client's list, from my tile, and names its monster and the client tick it arrives (30 to a game tick). In 252 public recordings its splat came in
+	 * that very game tick; only monsters that change their form when hit (Loar Shades, vampyres in disguise) take 2 or 3 ticks more. No shot seen: 0, then the old window stays. 32, not 29: the real ends lie
+	 * 1 to 27 client ticks after a game tick, so the clock may even be read 3 of them late.
+	 */
+	private void landings()
+	{
+		Player me = client.getLocalPlayer();
+		WorldPoint at = me == null ? null : me.getWorldLocation();
+		net.runelite.api.Deque<Projectile> shots = client.getProjectiles();
+		if (drops.isEmpty() || at == null || shots == null || shared(me, at)) return;
+		int cycle = client.getGameCycle();
+		Set<Actor> aims = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		for (Projectile p : shots)
+		{
+			if (p.getStartCycle() <= cycle + SHOT_WAIT || !at.equals(p.getSourcePoint())) continue;
+			aims.add(p.getTargetActor());
+			for (Drop d : drops) if (d.npc != null && p.getTargetActor() == d.npc) { d.shot = d.land == 0 || d.shot == p.getId() ? p.getId() : -2; d.land = Math.max(d.land, (p.getEndCycle() - cycle + 32) / 30); }
+		}
+		for (Drop d : drops) d.one = brain.extra() && d.land > 0 && aims.size() == 1 && d.anim != AOE_ANIM && !in(AOE_WEAPONS, d.weapon);
+	}
+
+	/** Another player on my tile? Then a shot from it may be his. */
+	private boolean shared(Player me, WorldPoint at)
+	{
+		WorldView v = client.getTopLevelWorldView();
+		if (v == null || v.players() == null) return false;
+		for (Player p : v.players()) if (p != null && p != me && at.equals(p.getWorldLocation())) return true;
+		return false;
+	}
+	private static final int SHOT_WAIT = 30;                  // client ticks in a game tick: arrows wait 41, darts 32, spells and staves 51 to 56, an older shot at most 30
+
 	private void routeDrops(NPC endTarget)
 	{
 		int tgtEnd = endTarget == null ? -1 : endTarget.getIndex();
@@ -1149,7 +1328,7 @@ public class KillPredictorPlugin extends Plugin
 				&& endTarget.getHealthRatio() < 0 ? endTarget : null;
 			int last = historyIndex(previousTarget, tgtEnd1, tgtGen1, previousDying, fresh);
 			int prior = historyIndex(earlierTarget, tgtEnd2, tgtGen2, earlierDying, fresh);
-			String why = silence(league, d.maxed, tgt, tgtEnd, last, prior, spec, multi, magic, magicMaxed,
+			String why = silence(league, d.maxed, tgt, tgtEnd, last, prior, spec, multi, magic && !d.one, magicMaxed && !d.one,
 				in(AOE_WEAPONS, d.weapon), in(MULTI_HIT, d.weapon), d.anim == AOE_ANIM, !enabledHere());
 			// (item 4): the NPC changed form, died or its index got a new life since the drop: not routed
 			if ((why == null || why.equals("aoe") || why.equals("raid")) && stale) why = "changed";
@@ -1173,6 +1352,7 @@ public class KillPredictorPlugin extends Plugin
 			if (brain.clock != null)
 			{
 				FlightCtx fc = new FlightCtx(d.weapon, client.getVarpValue(VarPlayerID.COM_MODE), d.anim, dist(d.npc));
+				fc.swapped = weaponSince != Integer.MAX_VALUE && weaponSince >= d.tick - 1;
 				int[] pj = projs.get(tgt);
 				if (pj != null && pj[2] == d.tick && pj[3] == 0) fc.proj(pj[0], pj[1] - d.tick);   // item 7: not when ambiguous
 				brain.nextFlight = fc;
@@ -1182,6 +1362,8 @@ public class KillPredictorPlugin extends Plugin
 				int n = 0;
 				for (Drop o : drops) if (o.tick == d.tick) n++;
 				brain.nextSec = styleInput(d, n);
+				brain.nextLand = d.land; brain.nextShot = d.shot;
+				brain.nextForeign = d.one && multi && (magic || magicMaxed) || npcManager.getHealth(d.npc.getId()) == null;
 			}
 			brain.xp(d.delta, tgt, kindOf(d.npc, max), max, startHp(d.npc, max), in(MULTI_HIT, d.weapon), why == null, d.tick);
 		}
@@ -1254,6 +1436,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onHitsplatApplied(HitsplatApplied e)
 	{
+		plus(() -> more.onHitsplatApplied(e));
 		if (party != null) { int tk = client.getTickCount(); ps(() -> party.splatSeen(tk)); }   // the 16-a-tick cap: every splat, mine too
 		// a hit I take: its recoil / Vengeance lands on the attacker next tick (Brain.taken)
 		if (e.getActor() != null && e.getActor() == client.getLocalPlayer())
@@ -1285,11 +1468,20 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick e)
 	{
+		plus(() -> more.onGameTick(e));
 		cacheSettings();                                   // once a tick (and on a change): the frames read only the cache
+		int cyc = WALL.getAsInt(), gone = lastCycle < 0 ? 30 : cyc - lastCycle;      // lost ticks
+		lastCycle = cyc;
+		if (lagWatch > 0) { lagSum += gone - 30; if (--lagWatch == 0 && lagSum >= 20) brain.lostTick((lagSum + 10) / 30); }
+		else if (gone >= 45) { lagSum = gone - 30; lagWatch = 2; }
+		brain.lagging = lagWatch > 0;
 		Player me = client.getLocalPlayer();
 		Actor t = me == null ? null : me.getInteracting();
 		int tgtEnd = t instanceof NPC ? ((NPC) t).getIndex() : -1;
+		if (tgtEnd != tgtEnd1) brain.turned = client.getTickCount();
 		weaponTick();
+		landings();
+		brain.face(t instanceof NPC ? t : null, client.getTickCount());
 		coreTick(t instanceof NPC ? (NPC) t : null);        // first, so this tick's audits see its verdict
 		routeDrops(t instanceof NPC ? (NPC) t : null);
 		brain.tick(client.getTickCount());
@@ -1354,6 +1546,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onProjectileMoved(ProjectileMoved e)
 	{
+		plus(() -> more.onProjectileMoved(e));
 		Projectile p = e.getProjectile();
 		Player me = client.getLocalPlayer();
 		if (p == null || me == null) return;
@@ -1436,6 +1629,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onAnimationChanged(AnimationChanged e)
 	{
+		plus(() -> more.onAnimationChanged(e));
 		if (!(e.getActor() instanceof NPC) || ((NPC) e.getActor()).getAnimation() == -1 || !in(ZOMBIE_THRALLS, ((NPC) e.getActor()).getId())) return;
 		NPC th = ownThrall();
 		if (th != e.getActor()) return;
@@ -1450,6 +1644,7 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onNpcSpawned(NpcSpawned e)
 	{
+		plus(() -> more.onNpcSpawned(e));
 		NPC n = e.getNpc();
 		newLife(n.getIndex());                                // (item 4)
 		// the same NPC object spawning again is a new life for the core at once (not at the next coreSee)
@@ -1490,12 +1685,14 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onInteractingChanged(InteractingChanged e)
 	{
+		plus(() -> more.onInteractingChanged(e));
 		if (e.getSource() != null && e.getSource() == client.getLocalPlayer()) brain.core.targetChanged();
 	}
 
 	@Subscribe
 	public void onNpcDespawned(NpcDespawned e)
 	{
+		plus(() -> more.onNpcDespawned(e));
 		goneIds.put(e.getNpc().getId(), client.getTickCount());
 		newLife(e.getNpc().getIndex());                      // (item 4)
 		brain.remove(e.getNpc().getIndex(), client.getTickCount());
@@ -1508,14 +1705,17 @@ public class KillPredictorPlugin extends Plugin
 	@Subscribe
 	public void onNpcChanged(NpcChanged e)
 	{
+		plus(() -> more.onNpcChanged(e));
 		newLife(e.getNpc().getIndex());                      // (item 4): queued drops, projectiles, target history
-		brain.changed(e.getNpc().getIndex());               // new form or phase: start over (its carried clock breaks)
+		brain.turning(e.getNpc().getIndex(), e.getNpc().getId(), e.getNpc().getName());
+		brain.formed(e.getNpc().getIndex());                // new form or phase: start over (its carried clock breaks, unless nobody fights it)
 		if (party != null) { int tk = client.getTickCount(); ps(() -> party.changed(e.getNpc().getIndex(), tk)); }
 	}
 
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e)
 	{
+		plus(() -> more.onGameStateChanged(e));
 		GameState s = e.getGameState();
 		if (s == GameState.LOGIN_SCREEN || s == GameState.HOPPING)
 		{
@@ -1524,6 +1724,7 @@ public class KillPredictorPlugin extends Plugin
 			routedXp = -1; tenthsPending = true;
 			if (party != null) { int tk = client.getTickCount(); ps(() -> party.loading(tk)); party = null; shared.clear(); }
 		}
+		else if (s == GameState.CONNECTION_LOST) brain.lostTicks();
 		else if (s == GameState.LOADING)
 		{
 			// (item 6): XP not routed yet is thrown away: the hidden tenths moved unread, so they start over
